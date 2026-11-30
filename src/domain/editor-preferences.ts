@@ -30,8 +30,6 @@ export interface EditorPreferences {
   imageFolder: string;
   /** File name pattern for pasted or dropped images; see `imageFileName`. */
   imageName: string;
-  /** Opt-in: show fenced `database` blocks as editable tables. */
-  databases: boolean;
   /** Ask before appending `.md` to a new file name; off appends silently. */
   confirmMarkdownExtension: boolean;
   /** pandoc executable for PDF export: a name on PATH or a full path. */
@@ -46,7 +44,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   wordWrap: true, lineNumbers: true, highlightActiveLine: true,
   hardBreakOnEnter: false,
   notificationPosition: "bottom-right",
-  imageFolder: "images", imageName: "{name}", databases: true, confirmMarkdownExtension: false,
+  imageFolder: "images", imageName: "{name}", confirmMarkdownExtension: false,
   pandocPath: "pandoc", pandocArgs: "--pdf-engine=lualatex -V documentclass=ltjsarticle",
 };
 
@@ -79,7 +77,6 @@ export function normalizeEditorPreferences(value: unknown): EditorPreferences {
       ? raw.notificationPosition as NotificationPosition : fallback.notificationPosition,
     imageFolder: text("imageFolder", fallback.imageFolder),
     imageName: text("imageName", fallback.imageName).trim() || fallback.imageName,
-    databases: bool("databases", fallback.databases),
     confirmMarkdownExtension: bool("confirmMarkdownExtension", fallback.confirmMarkdownExtension),
     pandocPath: text("pandocPath", fallback.pandocPath, 1000).trim() || fallback.pandocPath,
     pandocArgs: text("pandocArgs", fallback.pandocArgs, 2000),

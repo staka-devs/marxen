@@ -13,6 +13,7 @@ import type { Root as MdastRoot } from "mdast";
 import { alertKind, mdastText } from "./mdast";
 import { splitTableRowCells } from "../markdown-gui";
 import { maskFrontmatter, parseFrontmatter } from "../frontmatter";
+import { normalizeMathDelimiters } from "./math-delimiters";
 
 export interface LiveBlock {
   /** `heading`, `paragraph`, `code`, `math`, `table`, `list`, `blockquote`, `alert:note`, `html`, `thematicBreak`. */
@@ -35,7 +36,7 @@ export interface LiveBlock {
  */
 export function computeLiveBlocks(source: string): LiveBlock[] {
   try {
-    const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(maskFrontmatter(source)) as MdastRoot;
+    const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(normalizeMathDelimiters(maskFrontmatter(source))) as MdastRoot;
     const blocks: LiveBlock[] = [];
     const front = parseFrontmatter(source);
     if (front) {

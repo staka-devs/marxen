@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import type { DatabaseTable } from "../contracts/contracts";
+import { columnKind, dateColumn, groupColumn, groupRows, initialMonth, isChecked, monthGrid, shiftMonth, titleColumn, visibleRows } from "./database-view";
+
+const table: DatabaseTable = {
+  columns: [
+    { name: "名前", editable: true, kind: "TEXT" },
+    { name: "状態", editable: true, kind: "" },
+    { name: "期限", editable: true, kind: "" },
+    { name: "点数", editable: true, kind: "INTEGER" },
+    { name: "完了", editable: true, kind: "BOOLEAN" },
+  ],
+  rows: [
+    { id: "1", path: null, cells: { 名前: "買い物", 状態: "未着手", 期限: "2026-12-03", 点数: "10", 完了: "0" } },
+    { id: "2", path: null, cells: { 名前: "掃除", 状態: "完了", 期限: "2026-11-30", 点数: "9", 完了: "1" } },
+    { id: "3", path: null, cells: { 名前: "読書", 状態: "", 期限: "", 点数: "", 完了: "" } },
+  ],
+  truncated: false,
+};
+
+describe("database views", () => {
+  it("types columns from declarations or values", () => {
+    expect(table.columns.map((column) => columnKind(column, table.rows))).toEqual(["text", "text", "date", "number", "checkbox"]);
+    expect(isChecked("1")).toBe(true);
+    expect(isChecked("false")).toBe(false);
+    expect(titleColumn(table)).toBe("名前");
+    expect(groupColumn(table)).toBe("状態");
+    expect(dateColumn(table)).toBe("期限");
+  });
+
+  it("filters, searches and sorts with empty values last", () => {
+    expect(visibleRows(table, { filter: "状態 != 完了" })).toEqual([0, 2]);
+    expect(visibleRows(table, { filter: "点数 > 9" })).toEqual([0]);
+    expect(visibleRows(table, { search: "掃" })).toEqual([1]);
+    expect(visibleRows(table, { sort: "点数" })).toEqual([1, 0, 2]);
+    expect(visibleRows(table, { sort: "期限 desc" })).toEqual([0, 1, 2]);
+  });
+
+  it("groups rows with the empty group last", () => {
+    expect(groupRows(table, [0, 1, 2], "状態")).toEqual([["未着手", [0]], ["完了", [1]], ["", [2]]]);
+  });
+
+  it("builds Monday-first month grids", () => {
+    expect(initialMonth(table, "期限", new Date(2030, 0, 1))).toBe("2026-12");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    const weeks = monthGrid("2026-12");
+    expect(weeks[0][0]).toBe("2026-11-30");
+    expect(weeks.at(-1)!.at(-1)).toBe("2027-01-03");
+    expect(weeks.every((week) => week.length === 7)).toBe(true);
+  });
+});

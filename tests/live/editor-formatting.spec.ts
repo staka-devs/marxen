@@ -165,3 +165,24 @@ test("plain-text and Normal Enter plus browser IME/read-only menu guards remain 
   });
   expect(prevented).toBe(false);
 });
+
+test("database blocks run only in a bundle note; plain Markdown shows the code and offers no database block", async ({ page }) => {
+  const block = ["```database", "view: table", "CREATE TABLE タスク (名前 TEXT);", "```", "", ""].join("\n");
+  await openFixture(page, { text: block, path: "note.md", mode: "insert" });
+  const content = page.locator(".cm-content");
+  await expect(content.locator('[data-marxen-kind="database"] details[open]')).toBeVisible();
+  await expect(content.locator(".marxen-database")).toHaveCount(0);
+  await page.evaluate((at) => window.__editorFixture.select(at, at), block.length);
+  await page.keyboard.type("/");
+  await expect(page.getByRole("listbox", { name: "ブロックを挿入" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /データベース/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => window.__editorFixture.getCalls())).not.toContain("database_query");
+
+  await openFixture(page, { text: block, path: "メモ.marxen/index.md", mode: "insert" });
+  await expect(page.locator(".cm-content .marxen-database table input.marxen-database-input").first()).toHaveValue("買い物");
+  expect(await page.evaluate(() => window.__editorFixture.getCalls())).toContain("database_query");
+  await page.evaluate((at) => window.__editorFixture.select(at, at), block.length);
+  await page.keyboard.type("/");
+  await expect(page.getByRole("option", { name: /データベース（ボード）/ })).toBeVisible();
+});

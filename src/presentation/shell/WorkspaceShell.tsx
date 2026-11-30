@@ -1,4 +1,5 @@
 import { InfoHint } from "../ui/info-hint";
+import { bundleOf } from "../../domain/bundle";
 import { aiAccountScope } from "../../domain/ai-account-scope";
 import type { AccountSnapshot } from "../../contracts/provider-accounts";
 import { localizedFailure } from "../../domain/localization";
@@ -78,7 +79,6 @@ import {
 } from "../../domain/document-errors";
 import { offsetToLineCol, lineColToOffset } from "../../domain/coordinates/utf16";
 import type { DatabaseViewer } from "../database/hydrate-databases";
-import { databasesEnabled } from "../../domain/frontmatter";
 import { pdfFileName, splitArguments } from "../../domain/pdf-export";
 import { DEFAULT_EDITOR_PREFERENCES, normalizeEditorPreferences, type EditorPreferences } from "../../domain/editor-preferences";
 import { entryKind } from "../../domain/workspace-files";
@@ -689,12 +689,11 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
   const openNoteRef = useRef(openFileForEditing);
   openNoteRef.current = openFileForEditing;
   const activeDocumentId = active?.documentId;
-  // Databases are allowed by the setting and enabled per note with `database: true` in its frontmatter.
-  const noteDatabases = useMemo(() => databasesEnabled(active?.text ?? ""), [active?.text]);
   const documentScope = active?.location?.scope;
-  /** Database views for the active document, only when the opt-in setting is on. */
+  const activeInBundle = bundleOf(active?.path ?? "") !== null;
+  /** Database views for the active document, only for a bundle note: a plain Markdown file never creates or writes database files. */
   const databaseViewer = useMemo<DatabaseViewer | undefined>(() => {
-    if (!preferences.databases || !noteDatabases || !activeDocumentId || !documentGateway?.queryDatabase || !documentGateway.editDatabase) return undefined;
+    if (!activeDocumentId || !activeInBundle || !documentGateway?.queryDatabase || !documentGateway.editDatabase) return undefined;
     const gateway = documentGateway;
     return {
       /** Read a view through the active document. */
@@ -704,7 +703,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
       /** Open a folder-view note in the editor. */
       openNote: (path) => { void openNoteRef.current(path, documentScope); },
     };
-  }, [preferences.databases, noteDatabases, activeDocumentId, documentScope, documentGateway]);
+  }, [activeDocumentId, activeInBundle, documentScope, documentGateway]);
   const findCursor = activeSelection ? Math.min(activeSelection.anchor, activeSelection.head) : null;
 
   /** Text before the latest AI change to the active document, for the inline diff. */

@@ -248,16 +248,17 @@ test("malformed blocks stay contained with raw source and errors", async ({ page
   await expect(content.locator(".marxen-live-widget table").first()).toBeVisible();
 
   // Cache keys include locale and are an internal implementation detail.
-  const mermaid = content.locator('.marxen-live-widget [data-marxen-kind="mermaid"][data-invalid="true"]');
-  await expect(mermaid.getByRole("alert")).toHaveText("Mermaid の「[]」の対応が崩れています。Markdownを確認してください。");
+  // Mermaid's own parser rejects the diagram on hydrate; the source stays readable.
+  const mermaid = content.locator('.marxen-live-widget [data-marxen-kind="mermaid"]');
+  await expect(mermaid.getByRole("alert")).toContainText("Mermaid を描画できません。");
   await expect(mermaid.locator("pre code")).toHaveText("flowchart LR\n    A --> [");
-  await expect(mermaid.locator("svg")).toHaveCount(0);
+  await expect(mermaid.locator(".marxen-mermaid-output svg")).toHaveCount(0);
   // The malformed block never breaks its neighbours.
   await expect(content.locator(".marxen-live-widget table")).toBeVisible();
   await expect(content.locator(".marxen-live-widget").getByText("末尾の段落。")).toBeVisible();
   const before = await harnessValue(page);
   await page.evaluate(() => window.__harness.setLanguage("en-US"));
-  await expect(mermaid.getByRole("alert")).toHaveText("Mismatched Mermaid “[]”. Check the Markdown.");
+  await expect(mermaid.getByRole("alert")).toContainText("Unable to render Mermaid.");
   await expect(mermaid.locator("pre code")).toHaveText("flowchart LR\n    A --> [");
   await expect(content.locator(".marxen-live-widget table")).toBeVisible();
   await expect(content.locator(".marxen-live-widget").getByText("末尾の段落。")).toBeVisible();

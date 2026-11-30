@@ -256,7 +256,11 @@ const STL_VERTEX = /^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/;
 
 /** Check balanced delimiter pairs ignoring escaped occurrences. */ function balancedPairs(source: string, open: string, close: string): boolean {
   let depth = 0;
+  let escaped = false;
   for (const char of source) {
+    // TeX escapes literal braces with a backslash; they never open or close a group.
+    if (escaped) { escaped = false; continue; }
+    if (char === "\\") { escaped = true; continue; }
     if (char === open) depth += 1;
     if (char === close) {
       depth -= 1;
@@ -268,17 +272,9 @@ const STL_VERTEX = /^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/;
 
 /** Structural pre-check for Mermaid. The browser runs the real parser on hydrate. */
 /** Validate Mermaid flowchart structure without rendering. */ export function validateMermaidStructure(source: string, t: Translator = japaneseTranslator): BlockValidation {
+  // Only emptiness is checked here: shapes like `A>text]` and brackets inside
+  // quoted labels are valid Mermaid, so the real parser decides on hydrate.
   if (source.trim() === "") return { ok: false, message: t("Mermaid の図の内容が空です。") };
-  const pairs: Array<[string, string]> = [
-    ["[", "]"],
-    ["(", ")"],
-    ["{", "}"],
-  ];
-  for (const [open, close] of pairs) {
-    if (!balancedPairs(source, open, close)) {
-      return { ok: false, message: t("Mermaid の「{{value0}}{{value1}}」の対応が崩れています。Markdownを確認してください。", { value0: (open), value1: (close) }) };
-    }
-  }
   return { ok: true };
 }
 

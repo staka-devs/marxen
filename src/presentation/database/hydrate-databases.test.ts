@@ -4,7 +4,7 @@ import type { DatabaseTable } from "../../contracts/contracts";
 import { hydrateDatabases } from "./hydrate-databases";
 
 const table: DatabaseTable = {
-  columns: [{ name: "status", editable: true }],
+  columns: [{ name: "status", editable: true, kind: "" }],
   rows: [
     { id: "tasks/a.md", cells: { status: "todo" }, path: "tasks/a.md" },
     { id: "tasks/b.md", cells: {}, path: "tasks/b.md" },
@@ -34,7 +34,7 @@ describe("hydrateDatabases", () => {
     const viewer = { query: vi.fn().mockResolvedValue(table), edit: vi.fn().mockResolvedValue(table), openNote: vi.fn() };
     await hydrateDatabases(root, viewer);
     expect(viewer.query).toHaveBeenCalledWith({ kind: "folder", path: "tasks" });
-    const inputs = root.querySelectorAll<HTMLInputElement>("input.marxen-database-input");
+    const inputs = root.querySelectorAll<HTMLInputElement>("table input.marxen-database-input");
     expect([...inputs].map((input) => input.value)).toEqual(["todo", ""]);
 
     inputs[1].value = "done";
@@ -69,6 +69,29 @@ describe("hydrateDatabases", () => {
     fire(lanes[1].querySelector(".marxen-board-card")!, "dragstart");
     fire(lanes[0], "drop");
     expect(viewer.edit).toHaveBeenCalledWith({ kind: "folder", path: "tasks" }, { kind: "setCell", id: "tasks/b.md", column: "status", value: "todo" });
+  });
+
+  it("shows a calendar, switches views with tabs and searches rows", async () => {
+    const dated: DatabaseTable = {
+      columns: [{ name: "名前", editable: true, kind: "TEXT" }, { name: "期限", editable: true, kind: "DATE" }],
+      rows: [
+        { id: "1", path: null, cells: { 名前: "買い物", 期限: "2026-12-03" } },
+        { id: "2", path: null, cells: { 名前: "掃除", 期限: "2026-12-24" } },
+      ],
+      truncated: false,
+    };
+    const root = mount("sqlite: a.db\nview: calendar");
+    const viewer = { query: vi.fn().mockResolvedValue(dated), edit: vi.fn().mockResolvedValue(dated) };
+    await hydrateDatabases(root, viewer);
+    const days = [...root.querySelectorAll<HTMLElement>(".marxen-calendar-day")];
+    expect(days.filter((day) => day.querySelector(".marxen-board-card")).map((day) => day.querySelector(".marxen-calendar-date")!.textContent)).toEqual(["3", "24"]);
+
+    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "ギャラリー")!.click();
+    expect(root.querySelectorAll(".marxen-gallery .marxen-board-card").length).toBe(2);
+    const search = root.querySelector<HTMLInputElement>(".marxen-database-search")!;
+    search.value = "掃";
+    search.dispatchEvent(new Event("input"));
+    expect([...root.querySelectorAll(".marxen-gallery .marxen-board-title")].map((title) => title.textContent)).toEqual(["掃除"]);
   });
 
   it("keeps cell keys away from the surrounding editor", async () => {

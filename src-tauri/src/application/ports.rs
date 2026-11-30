@@ -289,10 +289,23 @@ pub trait StagingStorage: FileReader + DirectoryStorage {
 /// Tabular storage behind SQLite database views; paths are already contained by the caller.
 pub trait TableStore: Send + Sync {
     /// Read up to `limit` rows of one table, creating the file and a starter table when missing.
-    fn read(&self, file: &Path, table: &str, limit: usize)
-        -> Result<DatabaseTable, WorkspaceError>;
+    ///
+    /// A missing table is created from `schema` (a validated `CREATE TABLE`) when given.
+    fn read(
+        &self,
+        file: &Path,
+        table: &str,
+        schema: Option<&str>,
+        limit: usize,
+    ) -> Result<DatabaseTable, WorkspaceError>;
     /// Apply one row, cell or column change to the table.
-    fn edit(&self, file: &Path, table: &str, edit: &DatabaseEdit) -> Result<(), WorkspaceError>;
+    fn edit(
+        &self,
+        file: &Path,
+        table: &str,
+        schema: Option<&str>,
+        edit: &DatabaseEdit,
+    ) -> Result<(), WorkspaceError>;
 }
 
 /// External Markdown-to-PDF converter (pandoc), run outside every document lock.

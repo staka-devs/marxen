@@ -175,7 +175,6 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
 /* Code: Shiki dual theme follows the app theme (local, no CDN). */
 .marxen-md .marxen-codeblock { margin: 0.75em 0; }
 .marxen-md .shiki, .marxen-md .shiki span { color: var(--shiki-light); background-color: var(--shiki-light-bg); }
-.marxen-md .marxen-codeblock-note { font-size: 0.8em; color: var(--muted-foreground); margin: 0 0 0.25em; }
 .marxen-md pre { font-size: 0.87em; line-height: 1.65; background: var(--muted); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.5em 0; }
 .marxen-md pre.shiki { border: 1px solid var(--border); }
 .marxen-md .marxen-codeblock pre { margin: 0; }
@@ -359,3 +358,44 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-board-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: grab; font-size: 0.9em; }
 .marxen-board-card .marxen-database-link { align-self: flex-start; text-align: left; }
 .marxen-board-field { font-size: 0.85em; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marxen-md .marxen-blank-line { height: 1.7em; }
+/* Syntax colors for fenced code while editing (GitHub palettes). */
+.marxen-editor .marxen-tok-keyword { color: #cf222e; }
+.marxen-editor .marxen-tok-string { color: #0a3069; }
+.marxen-editor .marxen-tok-comment { color: #6e7781; font-style: italic; }
+.marxen-editor .marxen-tok-number { color: #0550ae; }
+.marxen-editor .marxen-tok-function { color: #8250df; }
+.marxen-editor .marxen-tok-type { color: #953800; }
+.marxen-editor .marxen-tok-property { color: #0550ae; }
+.marxen-editor .marxen-tok-tag { color: #116329; }
+[data-theme="dark"] .marxen-editor .marxen-tok-keyword, [data-theme="contrast"] .marxen-editor .marxen-tok-keyword { color: #ff7b72; }
+[data-theme="dark"] .marxen-editor .marxen-tok-string, [data-theme="contrast"] .marxen-editor .marxen-tok-string { color: #a5d6ff; }
+[data-theme="dark"] .marxen-editor .marxen-tok-comment, [data-theme="contrast"] .marxen-editor .marxen-tok-comment { color: #8b949e; }
+[data-theme="dark"] .marxen-editor .marxen-tok-number, [data-theme="contrast"] .marxen-editor .marxen-tok-number { color: #79c0ff; }
+[data-theme="dark"] .marxen-editor .marxen-tok-function, [data-theme="contrast"] .marxen-editor .marxen-tok-function { color: #d2a8ff; }
+[data-theme="dark"] .marxen-editor .marxen-tok-type, [data-theme="contrast"] .marxen-editor .marxen-tok-type { color: #ffa657; }
+[data-theme="dark"] .marxen-editor .marxen-tok-property, [data-theme="contrast"] .marxen-editor .marxen-tok-property { color: #79c0ff; }
+[data-theme="dark"] .marxen-editor .marxen-tok-tag, [data-theme="contrast"] .marxen-editor .marxen-tok-tag { color: #7ee787; }
+/* Database views: tabs, gallery, list and calendar. */
+.marxen-md .marxen-database-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.marxen-md .marxen-database-tab { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted-foreground); padding: 0.3rem 0.7rem; font-size: 0.85rem; cursor: pointer; }
+.marxen-md .marxen-database-tab[aria-selected="true"] { color: var(--foreground); border-bottom-color: var(--primary); font-weight: 600; }
+.marxen-md .marxen-database-search { width: 12rem; }
+.marxen-md .marxen-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.marxen-md .marxen-gallery .marxen-board-card { min-height: 90px; }
+.marxen-md .marxen-list { display: flex; flex-direction: column; }
+.marxen-md .marxen-list .marxen-board-card { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-width: 0 0 1px; border-radius: 0; background: transparent; }
+.marxen-md .marxen-board-title { font-weight: 600; }
+.marxen-md .marxen-calendar-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.marxen-md .marxen-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.marxen-md .marxen-calendar-weekday { padding: 2px 6px; font-size: 0.75rem; color: var(--muted-foreground); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.marxen-md .marxen-calendar-day { min-height: 84px; padding: 4px; display: flex; flex-direction: column; gap: 3px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-width: 0; }
+.marxen-md .marxen-calendar-outside { background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.marxen-md .marxen-calendar-outside .marxen-calendar-date { opacity: 0.5; }
+.marxen-md .marxen-calendar-date { font-size: 0.75rem; color: var(--muted-foreground); }
+.marxen-md .marxen-calendar-day .marxen-board-card { padding: 2px 6px; font-size: 0.8em; }
+.marxen-md .marxen-calendar-day .marxen-board-field { display: none; }
+/* MathJax: Tailwind's preflight makes every svg a block, which broke inline math onto its own line. */
+.marxen-md mjx-container[jax="SVG"]:not([display="true"]) > svg { display: inline; }
+.marxen-md mjx-container[jax="SVG"][display="true"] { display: block; margin: 0.75em 0; text-align: center; overflow-x: auto; }
+.marxen-md mjx-container[jax="SVG"][display="true"] > svg { display: inline-block; }

@@ -122,6 +122,53 @@ pub fn sqlite_identifier(name: &str) -> Result<String, WorkspaceError> {
     Ok(format!("\"{}\"", validate_name(name)?))
 }
 
+/// Table name at the start of `rest`: `"quoted"`, `` `quoted` ``, `[quoted]` or a bare word.
+fn leading_identifier(rest: &str) -> Option<(&str, &str)> {
+    let (open, close) = match rest.chars().next()? {
+        '"' => ('"', '"'),
+        '`' => ('`', '`'),
+        '[' => ('[', ']'),
+        _ => {
+            let end = rest
+                .find(|c: char| c.is_whitespace() || c == '(')
+                .unwrap_or(rest.len());
+            return Some((&rest[..end], &rest[end..]));
+        }
+    };
+    let inner = &rest[open.len_utf8()..];
+    let end = inner.find(close)?;
+    Some((&inner[..end], &inner[end + close.len_utf8()..]))
+}
+
+/// Accept one `CREATE TABLE` statement that creates exactly `table`, written in a database block.
+///
+/// Notes may come from anyone, so nothing but a single table definition runs:
+/// no `;`-separated statements, no other statement kinds, no other table.
+pub fn create_table_statement<'a>(sql: &'a str, table: &str) -> Result<&'a str, WorkspaceError> {
+    let statement = sql.trim();
+    let statement = statement.strip_suffix(';').unwrap_or(statement).trim_end();
+    let words: Vec<&str> = statement.splitn(3, char::is_whitespace).collect();
+    let create = words.len() == 3
+        && words[0].eq_ignore_ascii_case("CREATE")
+        && words[1].eq_ignore_ascii_case("TABLE");
+    if !create || statement.contains(';') {
+        return Err(WorkspaceError::InvalidPath);
+    }
+    let mut rest = words[2].trim_start();
+    let guarded = rest
+        .get(..13)
+        .is_some_and(|head| head.eq_ignore_ascii_case("IF NOT EXISTS"));
+    if guarded {
+        rest = rest[13..].trim_start();
+    }
+    match leading_identifier(rest) {
+        Some((name, after)) if name == table && after.trim_start().starts_with('(') => {
+            Ok(statement)
+        }
+        _ => Err(WorkspaceError::InvalidPath),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,6 +219,23 @@ mod tests {
         );
         assert!(set_frontmatter_property(text, "bad:key", "x").is_err());
         assert!(set_frontmatter_property(text, "k", "two\nlines").is_err());
+    }
+
+    #[test]
+    /// Only one CREATE TABLE for the named table passes.
+    fn accepts_only_one_create_table_for_the_table() {
+        let sql = "CREATE TABLE タスク (\n  名前 TEXT,\n  期限 DATE\n);";
+        assert_eq!(
+            create_table_statement(sql, "タスク").unwrap(),
+            "CREATE TABLE タスク (\n  名前 TEXT,\n  期限 DATE\n)"
+        );
+        assert!(create_table_statement("create table if not exists \"a b\"(x)", "a b").is_ok());
+        assert!(create_table_statement("CREATE TABLE [t] (x)", "t").is_ok());
+        assert!(create_table_statement("CREATE TABLE t (x); DROP TABLE u", "t").is_err());
+        assert!(create_table_statement("CREATE TABLE other (x)", "t").is_err());
+        assert!(create_table_statement("DROP TABLE t", "t").is_err());
+        assert!(create_table_statement("CREATE TABLE t AS SELECT 1", "t").is_err());
+        assert!(create_table_statement("CREATE TEMP TABLE t (x)", "t").is_err());
     }
 
     #[test]

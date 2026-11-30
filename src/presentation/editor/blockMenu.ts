@@ -11,7 +11,8 @@ import type { Extension, Text } from "@codemirror/state";
 import type { TextEdit } from "../../contracts/contracts";
 import type { Translator } from "../../contracts/localization";
 import { computeLiveBlocks } from "../../domain/render/blocks";
-import { BLOCK_TEMPLATES, databaseFlagEdit, deleteBlockEdit, duplicateBlockEdit, filterTemplates, moveBlockEdit, type BlockRange, type BlockTemplate } from "../../domain/block-edits";
+import { parseFrontmatter } from "../../domain/frontmatter";
+import { deleteBlockEdit, duplicateBlockEdit, filterTemplates, moveBlockEdit, type BlockRange, type BlockTemplate } from "../../domain/block-edits";
 
 /** Reads the current translator at event time. */
 export type TranslatorSource = () => Translator;
@@ -110,13 +111,10 @@ function dispatchEdits(view: EditorView, edits: TextEdit[], userEvent: string, c
   view.focus();
 }
 
-/** Put a template's text over `[from, to)`, turning on database views when it needs them. */
+/** Put a template's text over `[from, to)` with the caret at the template's caret mark. */
 function insertTemplate(view: EditorView, from: number, to: number, item: BlockTemplate, prefix = ""): void {
   const text = prefix + item.text;
-  const edits: TextEdit[] = [{ range: { start: from, end: to }, text }];
-  const flag = item.database ? databaseFlagEdit(view.state.doc.toString()) : null;
-  if (flag) edits.unshift(flag);
-  dispatchEdits(view, edits, "input.complete", { edit: edits.length - 1, back: text.length - prefix.length - item.caret });
+  dispatchEdits(view, [{ range: { start: from, end: to }, text }], "input.complete", { edit: 0, back: text.length - prefix.length - item.caret });
 }
 
 /** Menu entries for templates, translated at open time. */
@@ -128,8 +126,8 @@ function templateItems(templates: readonly BlockTemplate[], t: Translator, run: 
 
 const SLASH = /^(\s*)[/／]([^\s/／]*)$/;
 
-/** `/` at a line start (after indentation) opens the block menu, filtered by what follows. */
-export function slashMenu(translator: TranslatorSource): Extension {
+/** `/` at a line start (after indentation) opens the block menu, filtered by what follows; `databases` says whether this note can show database blocks. */
+export function slashMenu(translator: TranslatorSource, databases: () => boolean): Extension {
   return ViewPlugin.fromClass(class {
     menu: FloatingMenu | null = null;
     from = 0;
@@ -152,7 +150,7 @@ export function slashMenu(translator: TranslatorSource): Extension {
       this.from = line.from + match[1].length;
       this.to = selection.head;
       const t = translator();
-      const items = templateItems(filterTemplates(match[2], (key) => t(key)), t, (item) => insertTemplate(this.view, this.from, this.to, item));
+      const items = templateItems(filterTemplates(match[2], (key) => t(key), databases()), t, (item) => insertTemplate(this.view, this.from, this.to, item));
       if (items.length === 0) return this.menu.close();
       const menu = this.menu;
       const at = this.from;
@@ -175,14 +173,17 @@ function handleBlocks(doc: Text): BlockRange[] {
   return computeLiveBlocks(doc.toString()).filter((block) => block.kind !== "frontmatter" && block.to > block.from);
 }
 
-/** Hover handle with `+` and a drag grip beside each block in live preview. */
-export function blockHandles(translator: TranslatorSource): Extension {
+/** Hover handle with `+` and a drag grip beside each block in live preview; `databases` says whether this note can show database blocks. */
+export function blockHandles(translator: TranslatorSource, databases: () => boolean): Extension {
   return ViewPlugin.fromClass(class {
     readonly handle = document.createElement("div");
     readonly indicator = document.createElement("div");
     menu: FloatingMenu | null = null;
     cache: { doc: Text; blocks: BlockRange[] } | null = null;
     index = -1;
+    /** Blank line under the pointer: `+` fills it instead of adding below a block. */
+    emptyLine: { from: number; to: number } | null = null;
+    readonly grip: HTMLButtonElement;
     dragging = false;
     /** Track the block under the pointer. */
     private readonly onMove = (event: MouseEvent) => this.hover(event);
@@ -196,6 +197,7 @@ export function blockHandles(translator: TranslatorSource): Extension {
       const add = this.button("+", t("下にブロックを追加"));
       add.addEventListener("click", () => this.openTemplates());
       const grip = this.button("⋮⋮", t("ドラッグで移動、クリックでメニュー"));
+      this.grip = grip;
       grip.classList.add("marxen-block-grip");
       grip.addEventListener("pointerdown", (event) => this.startDrag(event, grip));
       this.handle.append(add, grip);
@@ -234,19 +236,26 @@ export function blockHandles(translator: TranslatorSource): Extension {
       const at = this.view.posAtCoords({ x: content.left + 2, y: event.clientY }, false);
       const blocks = this.blocks();
       const index = blocks.findIndex((block) => at >= block.from && at <= block.to);
-      if (index < 0) return this.hide();
+      const line = this.view.state.doc.lineAt(at);
+      // Blank lines outside blocks get a `+` only (nothing to drag); frontmatter lines never do.
+      const blank = index < 0 && line.text.trim() === "" && line.from >= (parseFrontmatter(this.view.state.doc.toString())?.end ?? 0);
+      if (index < 0 && !blank) return this.hide();
       this.index = index;
+      this.emptyLine = blank ? { from: line.from, to: line.to } : null;
+      this.grip.hidden = blank;
       const gutters = this.view.dom.querySelector(".cm-gutters")?.getBoundingClientRect();
       const edge = gutters && gutters.width > 0 ? gutters.left : content.left;
       const frame = this.view.dom.getBoundingClientRect();
       this.handle.hidden = false;
-      this.handle.style.top = `${this.bounds(blocks[index]).top - frame.top}px`;
+      const top = blank ? this.view.documentTop + this.view.lineBlockAt(line.from).top : this.bounds(blocks[index]).top;
+      this.handle.style.top = `${top - frame.top}px`;
       this.handle.style.left = `${Math.max(0, edge - frame.left - this.handle.offsetWidth - 4)}px`;
     }
 
     /** Hide the handle. */ private hide(): void {
       this.handle.hidden = true;
       this.index = -1;
+      this.emptyLine = null;
     }
 
     /** Open a floating menu beside the handle. */ private openMenu(label: string, items: MenuItem[]): void {
@@ -258,9 +267,12 @@ export function blockHandles(translator: TranslatorSource): Extension {
 
     /** `+`: choose a block to insert below the hovered one. */ private openTemplates(): void {
       const block = this.blocks()[this.index];
-      if (!block) return;
+      const blank = this.emptyLine;
+      if (!block && !blank) return;
       const t = translator();
-      this.openMenu(t("ブロックを挿入"), templateItems(BLOCK_TEMPLATES, t, (item) => insertTemplate(this.view, block.to, block.to, item, "\n\n")));
+      this.openMenu(t("ブロックを挿入"), templateItems(filterTemplates("", (key) => t(key), databases()), t, (item) => blank
+        ? insertTemplate(this.view, blank.from, blank.to, item)
+        : insertTemplate(this.view, block.to, block.to, item, "\n\n")));
     }
 
     /** Grip click: move, duplicate or delete the hovered block. */ private openActions(index: number): void {

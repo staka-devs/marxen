@@ -261,8 +261,13 @@ pub struct GitStatus {
 pub enum DatabaseSource {
     /// Markdown notes in one folder; each note is a row and its frontmatter keys are columns.
     Folder { path: String },
-    /// One table of a SQLite file inside the workspace.
-    Sqlite { path: String, table: String },
+    /// One table of a SQLite file inside the workspace; `schema` is the block's `CREATE TABLE`, run only while the table is missing.
+    Sqlite {
+        path: String,
+        table: String,
+        #[serde(default)]
+        schema: Option<String>,
+    },
 }
 
 /// One change requested from a database view.
@@ -289,6 +294,8 @@ pub enum DatabaseEdit {
 pub struct DatabaseColumn {
     pub name: String,
     pub editable: bool,
+    /// Declared SQLite type (`TEXT`, `DATE`, `INTEGER`, ...); empty for note folders.
+    pub kind: String,
 }
 
 /// One row; `path` is the root-relative note for folder sources.

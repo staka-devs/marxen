@@ -27,6 +27,8 @@ import type { VFile } from "vfile";
 import { escapeHtml } from "./html";
 import { alertKind, mdastText } from "./mdast";
 import { highlightCode } from "./shiki";
+import { rehypeBlankLines, remarkKeepWhitespace } from "./whitespace";
+import { normalizeMathDelimiters } from "./math-delimiters";
 import { CLOBBER_PREFIX, marxenSanitizeSchema } from "./sanitize-schema";
 import { parseDatabaseBlock } from "../database-block";
 import { listItems, maskFrontmatter, parseFrontmatter, propertyType, type Frontmatter, type FrontmatterProperty, type PropertyType } from "../frontmatter";
@@ -372,8 +374,8 @@ function rehypeMarxenBlocks(t: Translator = japaneseTranslator) {
         ]);
         siblings.splice(target.index, 1, holder as never);
       } else {
+        // Unknown languages read as plain code; no notice clutters the note.
         const holder = element("div", { className: ["marxen-codeblock"], ...startProp, ...endProp }, [
-          element("p", { className: ["marxen-codeblock-note"] }, [textNode(t("「{{value0}}」の強調表示には対応していません。Markdownのまま表示します。", { value0: (target.lang) }))]),
           element("pre", {}, [element("code", { className: [`language-${target.lang}`] }, [textNode(normalized)])]),
         ]);
         siblings.splice(target.index, 1, holder as never);
@@ -433,6 +435,7 @@ function buildProcessor(t: Translator) {
     .use(remarkGfm)
     .use(remarkMath)
     .use(remarkGithubAlert)
+    .use(remarkKeepWhitespace)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, marxenSanitizeSchema() as never)
@@ -442,6 +445,7 @@ function buildProcessor(t: Translator) {
     .use(rehypeScrubMathLinks)
     .use(rehypeMarxenBlocks, t)
     .use(rehypeSourceRanges)
+    .use(rehypeBlankLines)
     // Trusted `raw` nodes are generated after sanitization from escaped
     // source (Shiki); dangerous author HTML stays disabled upstream.
     .use(rehypeStringify, { allowDangerousHtml: true });
@@ -485,7 +489,7 @@ export async function renderMarkdownDocument(source: string, t: Translator = jap
   const blocks = parseMarkdownBlocks(source);
   try {
     const front = parseFrontmatter(source);
-    const file = await getProcessor(t).process(maskFrontmatter(source));
+    const file = await getProcessor(t).process(normalizeMathDelimiters(maskFrontmatter(source)));
     const properties = front ? propertiesHtml(front, source.slice(0, front.end).split("\n").length - 1, t) : "";
     return { html: properties + String(file), diagnostics: readDiagnostics(file), blocks };
   } catch (cause) {
@@ -501,7 +505,7 @@ export async function renderMarkdownDocument(source: string, t: Translator = jap
 /** Top-level source blocks with 1-based lines for live/read mapping. */
 export function parseMarkdownBlocks(source: string): SourceBlock[] {
   try {
-    const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(maskFrontmatter(source)) as MdastRoot;
+    const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(normalizeMathDelimiters(maskFrontmatter(source))) as MdastRoot;
     const blocks: SourceBlock[] = [];
     const front = parseFrontmatter(source);
     if (front) blocks.push({ kind: "frontmatter", startLine: 1, endLine: source.slice(0, front.end).split("\n").length - 1 });

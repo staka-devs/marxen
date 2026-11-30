@@ -607,7 +607,7 @@ function inlineDecorations(decorations: Range<Decoration>[], text: string, base:
       return true;
     },
   });
-  return [field, activation, lineNumberWidgetMarker.of(blockLines), blockHandles(() => getCallbacks().translator ?? japaneseTranslator)];
+  return [field, activation, lineNumberWidgetMarker.of(blockLines), blockHandles(() => getCallbacks().translator ?? japaneseTranslator, () => getCallbacks().database !== undefined)];
 }
 
 export type { LiveBlock };

@@ -1186,7 +1186,8 @@ fn native_search_uses_vim_semantics() {
 }
 
 #[test]
-/// Show folder notes as rows and write cells through open buffers or atomically on disk.
+/// Show folder notes as rows from a bundle note, write cells through open buffers or atomically
+/// on disk, and refuse databases in plain notes.
 fn folder_database_reads_and_edits_note_properties() {
     let (root, _recovery, mut w) = setup();
     let tables = marxen_lib::infrastructure::sqlite_tables::SqliteTables;
@@ -1197,12 +1198,21 @@ fn folder_database_reads_and_edits_note_properties() {
     )
     .unwrap();
     fs::write(root.path().join("tasks/b.md"), "# B\n").unwrap();
-    let index = w.create("index.md", "").unwrap();
+    fs::create_dir(root.path().join("n.marxen")).unwrap();
+    let index = w.create("n.marxen/index.md", "").unwrap();
     let id = index.snapshot.document_id.0.clone();
     let open = w.open_markdown("tasks/b.md").unwrap();
     let source = DatabaseSource::Folder {
-        path: "tasks".into(),
+        path: "/tasks".into(),
     };
+    let plain = w.create("plain.md", "").unwrap();
+    assert!(w
+        .database_query(&plain.snapshot.document_id.0, &source, &tables)
+        .is_err());
+    // The template's `folder: ..` lists the notes beside the bundle.
+    let beside = DatabaseSource::Folder { path: "..".into() };
+    let listed = w.database_query(&id, &beside, &tables).unwrap();
+    assert!(listed.rows.iter().any(|row| row.id == "plain.md"));
     let table = w.database_query(&id, &source, &tables).unwrap();
     assert_eq!(table.rows.len(), 2);
     assert_eq!(table.columns[0].name, "status");
@@ -1276,7 +1286,8 @@ fn folder_database_reads_and_edits_note_properties() {
             &id,
             &DatabaseSource::Sqlite {
                 path: "tasks/a.md".into(),
-                table: "t".into()
+                table: "t".into(),
+                schema: None
             },
             &tables
         )
