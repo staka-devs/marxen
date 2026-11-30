@@ -1213,6 +1213,20 @@ fn folder_database_reads_and_edits_note_properties() {
     let beside = DatabaseSource::Folder { path: "..".into() };
     let listed = w.database_query(&id, &beside, &tables).unwrap();
     assert!(listed.rows.iter().any(|row| row.id == "plain.md"));
+    let sibling = DatabaseSource::Folder {
+        path: "../tasks".into(),
+    };
+    let listed = w.database_query(&id, &sibling, &tables).unwrap();
+    assert_eq!(listed.rows.len(), 2);
+    // Leaving the workspace is refused even when the path comes back in.
+    let name = root.path().file_name().unwrap().to_str().unwrap();
+    for path in ["/..".to_owned(), format!("/../{name}/tasks")] {
+        let outside = DatabaseSource::Folder { path };
+        assert_eq!(
+            w.database_query(&id, &outside, &tables).unwrap_err(),
+            WorkspaceError::OutsideWorkspace
+        );
+    }
     let table = w.database_query(&id, &source, &tables).unwrap();
     assert_eq!(table.rows.len(), 2);
     assert_eq!(table.columns[0].name, "status");

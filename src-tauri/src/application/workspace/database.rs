@@ -89,7 +89,12 @@ impl Workspace {
             .split(['/', '\\'])
             .filter(|s| !s.is_empty() && *s != ".")
         {
-            base.push(segment);
+            // `push("..")` climbs only on Windows verbatim roots, so climb explicitly on every OS.
+            if segment != ".." {
+                base.push(segment);
+            } else if !base.pop() || !base.starts_with(&self.root) {
+                return Err(WorkspaceError::OutsideWorkspace);
+            }
         }
         let relative = storage::relative(&self.root, &base)?;
         self.storage.resolve(&self.root, &relative)?;
