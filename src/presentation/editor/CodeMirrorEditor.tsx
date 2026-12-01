@@ -232,6 +232,11 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
             { tag: [tags.tagName], class: "marxen-tok-tag" },
           ])),
           drawSelection({ cursorBlinkRate: 0 }),
+          // Native focus moves the DOM caret to the start, and CodeMirror takes that as a user move if it notices more than 200ms later.
+          EditorView.domEventObservers({
+            /** Write the editor's own selection to the DOM as soon as it gains focus. */
+            focus: (_event, view) => view.focus(),
+          }),
           // Alt+drag draws a rectangle that Neovim receives as blockwise Visual; no other multi-cursor gestures.
           EditorState.allowMultipleSelections.of(true),
           EditorView.clickAddsSelectionRange.of(() => false),

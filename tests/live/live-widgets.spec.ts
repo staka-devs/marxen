@@ -21,6 +21,22 @@ test("view settings preserve live selection and show mode-specific cursor", asyn
   expect(await page.evaluate(() => window.__harness.getEdits())).toEqual([[{ range: { start: 3, end: 3 }, text: "Z" }]]);
 });
 
+test("native focus keeps the caret even when the main thread stalls right after it", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  const content = page.locator(".cm-content");
+  await page.evaluate(() => { window.__harness.setValue("編集位置"); window.__harness.echoCursor(3, 3); });
+  await expect(content).toContainText("編集位置");
+  await content.evaluate((element: HTMLElement) => {
+    element.focus();
+    // CodeMirror only recognises the browser's jump to the start within 200ms of focus.
+    const end = Date.now() + 300;
+    while (Date.now() < end) { /* stall */ }
+  });
+  await page.keyboard.type("Z");
+  await expect.poll(() => harnessValue(page)).toBe("編集位Z置");
+  expect(await page.evaluate(() => window.__harness.getEdits())).toEqual([[{ range: { start: 3, end: 3 }, text: "Z" }]]);
+});
+
 test("browser IME composition sends only the final Unicode range edit", async ({ page, context }) => {
   await page.goto("/tests/live/harness/live.html");
   const before = "前😀後\n";

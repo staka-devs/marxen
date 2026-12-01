@@ -251,10 +251,17 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
   // range just reported stays authoritative because the native cursor there
   // is a single recomputed point that cannot hold it.
   const selectionGenRef = useRef<Record<string, number>>({});
-  /** Bump selection generation for gating late async completions. */
+  /** Bump selection generation for gating late async completions and echoes. */
   const bumpSelectionGen = useCallback((id: string): number => {
     const next = (selectionGenRef.current[id] ?? 0) + 1;
     selectionGenRef.current[id] = next;
+    // An echo that passed its generation check but has not rendered yet would move the caret back behind this gesture.
+    setCursorEcho((prev) => {
+      if (!(id in prev)) return prev;
+      const rest = { ...prev };
+      delete rest[id];
+      return rest;
+    });
     return next;
   }, []);
   /** Check a generation ticket is still current before writing selections. */
