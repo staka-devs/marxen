@@ -88,6 +88,8 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 120000
       - run: npm run test:e2e
         env:
           MARXEN_E2E_PREBUILT: 1
