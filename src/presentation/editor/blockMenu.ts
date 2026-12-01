@@ -142,8 +142,11 @@ export function slashMenu(translator: TranslatorSource, databases: () => boolean
       const match = selection.empty ? SLASH.exec(update.state.doc.sliceString(line.from, selection.head)) : null;
       if (!match) return this.menu?.close();
       if (!this.menu) {
-        // Only a freshly typed `/` opens the menu; snapshots and cursor moves never do.
-        if (match[2] !== "" || !update.transactions.some((tr) => tr.isUserEvent("input.type"))) return;
+        // Only a freshly typed `/` opens the menu (fast typing can deliver its filter with it); snapshots and cursor moves never do.
+        const slash = line.from + match[1].length;
+        let typed = false;
+        update.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => { typed ||= fromB <= slash && slash < toB; });
+        if (!typed || !update.transactions.some((tr) => tr.isUserEvent("input.type"))) return;
         const t = translator();
         this.menu = new FloatingMenu(this.view.dom, t("ブロックを挿入"), () => { this.menu = null; });
       }

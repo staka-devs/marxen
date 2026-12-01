@@ -203,3 +203,21 @@ test("a pending cursor echo never moves the caret back behind newly typed text",
   await expect.poll(() => page.evaluate(() => window.__editorFixture.getText())).toBe(`${text}/h`);
   await expect(page.getByRole("listbox", { name: "ブロックを挿入" })).toBeVisible();
 });
+
+test("the block menu opens when the slash and its filter arrive as one input, but not when text is added to an old slash", async ({ page }) => {
+  const menu = page.getByRole("listbox", { name: "ブロックを挿入" });
+  await openFixture(page, { text: "", mode: "insert" });
+  await page.evaluate(() => window.__editorFixture.select(0, 0));
+  await page.locator(".cm-content").focus();
+  await page.evaluate(() => document.execCommand("insertText", false, "/h1"));
+  await expect.poll(() => page.evaluate(() => window.__editorFixture.getText())).toBe("/h1");
+  await expect(menu.getByRole("option")).toHaveText([/見出し1/]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await openFixture(page, { text: "/h", mode: "insert" });
+  await page.evaluate(() => window.__editorFixture.select(2, 2));
+  await page.keyboard.type("1");
+  await expect.poll(() => page.evaluate(() => window.__editorFixture.getText())).toBe("/h1");
+  await expect(menu).toHaveCount(0);
+});
