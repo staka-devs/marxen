@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } f
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter, rectangularSelection, crosshairCursor } from "@codemirror/view";
 import { markdown } from "@codemirror/lang-markdown";
+import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import type { DocumentSnapshot, TextEdit } from "../../contracts/contracts";
@@ -211,7 +212,8 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
           // Rust/Neovim retain CR as source text (ADR-0040). Keep identical
           // UTF-16 offsets and beforeText instead of normalizing CRLF or CR.
           EditorState.lineSeparator.of("\n"),
-          markdown(),
+          // Fenced code is highlighted in its own language, loaded on first use.
+          markdown({ codeLanguages: languages }),
           syntaxHighlighting(HighlightStyle.define([
             { tag: tags.heading, fontWeight: "600" },
             { tag: tags.strong, fontWeight: "600" },
@@ -219,6 +221,15 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
             { tag: [tags.link, tags.url], color: "var(--primary)" },
             { tag: [tags.meta, tags.processingInstruction], color: "var(--muted-foreground)" },
             { tag: tags.monospace, fontFamily: '"Cascadia Code", "Consolas", monospace' },
+            // Code tokens use theme-aware classes (styles.css) so dark and light palettes both read well.
+            { tag: [tags.keyword, tags.controlKeyword, tags.modifier, tags.operatorKeyword], class: "marxen-tok-keyword" },
+            { tag: [tags.string, tags.special(tags.string), tags.regexp], class: "marxen-tok-string" },
+            { tag: [tags.comment, tags.lineComment, tags.blockComment], class: "marxen-tok-comment" },
+            { tag: [tags.number, tags.bool, tags.null, tags.atom], class: "marxen-tok-number" },
+            { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], class: "marxen-tok-function" },
+            { tag: [tags.typeName, tags.className, tags.namespace], class: "marxen-tok-type" },
+            { tag: [tags.propertyName, tags.attributeName], class: "marxen-tok-property" },
+            { tag: [tags.tagName], class: "marxen-tok-tag" },
           ])),
           drawSelection({ cursorBlinkRate: 0 }),
           // Alt+drag draws a rectangle that Neovim receives as blockwise Visual; no other multi-cursor gestures.
@@ -228,7 +239,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
           crosshairCursor(),
           blockCursorWidth,
           frontmatterLines,
-          slashMenu(() => translatorRef.current),
+          slashMenu(() => translatorRef.current, () => databaseRef.current !== undefined),
           appearanceRef.current.of([]),
           gitGutterRef.current.of(gitGutter(gitBaseline)),
           searchRef.current.of(searchMatches(searchRanges)),

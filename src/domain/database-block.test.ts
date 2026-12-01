@@ -3,19 +3,32 @@ import { parseDatabaseBlock } from "./database-block";
 
 describe("parseDatabaseBlock", () => {
   it("reads a folder source", () => {
-    expect(parseDatabaseBlock("folder: tasks")).toEqual({ ok: true, source: { kind: "folder", path: "tasks" } });
-    expect(parseDatabaseBlock("folder:")).toEqual({ ok: true, source: { kind: "folder", path: "" } });
+    expect(parseDatabaseBlock("folder: tasks")).toMatchObject({ ok: true, source: { kind: "folder", path: "tasks" }, options: { view: "table" } });
+    expect(parseDatabaseBlock("folder:")).toMatchObject({ ok: true, source: { kind: "folder", path: "" } });
   });
 
   it("reads a SQLite source with a default table", () => {
-    expect(parseDatabaseBlock("sqlite: /data/tasks.db\n")).toEqual({ ok: true, source: { kind: "sqlite", path: "/data/tasks.db", table: "items" } });
+    expect(parseDatabaseBlock("sqlite: /data/tasks.db\n")).toMatchObject({ ok: true, source: { kind: "sqlite", path: "/data/tasks.db", table: "items", schema: null } });
     expect(parseDatabaseBlock("sqlite: a.sqlite\ntable: タスク")).toMatchObject({ source: { table: "タスク" } });
   });
 
-  it("reads a board view grouped by a property", () => {
-    expect(parseDatabaseBlock("folder: .\nview: board")).toMatchObject({ ok: true, board: "status" });
-    expect(parseDatabaseBlock("sqlite: a.db\nview: Board\ngroup: 段階")).toMatchObject({ ok: true, board: "段階" });
-    expect(parseDatabaseBlock("folder: .\ngroup: x")).not.toHaveProperty("board", "x");
+  it("takes the table and schema from trailing CREATE TABLE SQL", () => {
+    const block = "sqlite: data.db\nview: board\ngroup: 状態\nCREATE TABLE タスク (\n  名前 TEXT,\n  状態: TEXT\n);";
+    expect(parseDatabaseBlock(block)).toMatchObject({
+      ok: true,
+      source: { kind: "sqlite", path: "data.db", table: "タスク", schema: "CREATE TABLE タスク (\n  名前 TEXT,\n  状態: TEXT\n);" },
+      options: { view: "board", group: "状態" },
+    });
+    expect(parseDatabaseBlock("CREATE TABLE \"本 一覧\" (題名 TEXT)")).toMatchObject({ source: { path: "database.db", table: "本 一覧" } });
+    expect(parseDatabaseBlock("sqlite: a.db\ntable: x\nCREATE TABLE y (a)").ok).toBe(false);
+    expect(parseDatabaseBlock("folder: .\nCREATE TABLE y (a)").ok).toBe(false);
+  });
+
+  it("reads view options and falls back to a table view", () => {
+    expect(parseDatabaseBlock("folder: .\nview: Calendar\ndate: 期限\nsort: 期限 desc\nfilter: 状態 != 完了")).toMatchObject({
+      options: { view: "calendar", date: "期限", sort: "期限 desc", filter: "状態 != 完了" },
+    });
+    expect(parseDatabaseBlock("folder: .\nview: pie")).toMatchObject({ options: { view: "table" } });
   });
 
   it("rejects missing, doubled or non-database sources", () => {

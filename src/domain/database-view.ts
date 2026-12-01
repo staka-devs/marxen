@@ -1,0 +1,146 @@
+// Rules shared by every database view: typed columns, filtering, sorting,
+// grouping and the calendar grid (domain). Rows come from the native side
+// already capped; everything here is pure and works on one loaded page.
+
+import type { DatabaseColumn, DatabaseRow, DatabaseTable } from "../contracts/contracts";
+
+/** How a column's values are edited and compared. */
+export type ColumnKind = "text" | "number" | "date" | "checkbox";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+
+/** Kind from the declared SQLite type, or from the values when there is none (note folders). */
+export function columnKind(column: DatabaseColumn, rows: readonly DatabaseRow[]): ColumnKind {
+  const declared = column.kind.toUpperCase();
+  if (/BOOL/.test(declared)) return "checkbox";
+  if (/DATE|TIME/.test(declared)) return "date";
+  if (/INT|REAL|NUM|FLOA|DOUB|DEC/.test(declared)) return "number";
+  if (declared !== "") return "text";
+  const values = rows.map((row) => row.cells[column.name] ?? "").filter((value) => value !== "");
+  if (values.length === 0) return "text";
+  if (values.every((value) => /^(true|false)$/i.test(value))) return "checkbox";
+  if (values.every((value) => ISO_DATE.test(value))) return "date";
+  return values.every((value) => value.trim() !== "" && Number.isFinite(Number(value))) ? "number" : "text";
+}
+
+/** True for checked cells: `true`, `1`, `yes` (any case). */
+export function isChecked(value: string | undefined): boolean {
+  return /^(true|1|yes)$/i.test((value ?? "").trim());
+}
+
+/** Column whose value names a row: a title-like name, else the first editable text column. */
+export function titleColumn(table: DatabaseTable): string | null {
+  const preferred = table.columns.find((column) => /^(title|name|名前|タイトル|題名|件名)$/i.test(column.name));
+  if (preferred) return preferred.name;
+  return table.columns.find((column) => column.editable && columnKind(column, table.rows) === "text")?.name ?? null;
+}
+
+/** Column `preferred` if it exists, else the first column the predicate accepts. */
+function pickColumn(table: DatabaseTable, preferred: string | undefined, accept: (column: DatabaseColumn) => boolean): string | null {
+  if (preferred && table.columns.some((column) => column.name === preferred)) return preferred;
+  return table.columns.find(accept)?.name ?? null;
+}
+
+/** Board columns: the `group:` column, or a status-like or few-valued text column. */
+export function groupColumn(table: DatabaseTable, preferred?: string): string | null {
+  const title = titleColumn(table);
+  const status = table.columns.find((column) => /^(status|state|状態|ステータス|段階)$/i.test(column.name));
+  if (!preferred && status) return status.name;
+  return pickColumn(table, preferred, (column) => column.name !== title && column.editable && columnKind(column, table.rows) === "text");
+}
+
+/** Calendar day: the `date:` column, or the first date column. */
+export function dateColumn(table: DatabaseTable, preferred?: string): string | null {
+  return pickColumn(table, preferred, (column) => columnKind(column, table.rows) === "date");
+}
+
+/** Compare two cell values as numbers when both are numeric, else as text. */
+function compareValues(a: string, b: string): number {
+  const x = Number(a);
+  const y = Number(b);
+  if (a.trim() !== "" && b.trim() !== "" && Number.isFinite(x) && Number.isFinite(y)) return x - y;
+  return a.localeCompare(b, "ja");
+}
+
+/** Test one row against `column op value`; an unreadable filter keeps every row. */
+function matchesFilter(row: DatabaseRow, filter: string): boolean {
+  const match = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(filter);
+  if (!match) return true;
+  const [, column, op, expected] = match;
+  const value = row.cells[column] ?? "";
+  const order = compareValues(value, expected);
+  switch (op) {
+    case "=": return value === expected;
+    case "!=": return value !== expected;
+    case "~": return value.toLowerCase().includes(expected.toLowerCase());
+    case ">": return order > 0;
+    case "<": return order < 0;
+    case ">=": return order >= 0;
+    default: return order <= 0;
+  }
+}
+
+/** Indexes of the rows to show: block filter, then free-text search, then `column [asc|desc]` sort. */
+export function visibleRows(table: DatabaseTable, options: { filter?: string; search?: string; sort?: string }): number[] {
+  const search = options.search?.trim().toLowerCase() ?? "";
+  const indexes = table.rows
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => !options.filter || matchesFilter(row, options.filter))
+    .filter(({ row }) => search === "" || Object.values(row.cells).concat(row.path ?? "").some((value) => value.toLowerCase().includes(search)))
+    .map(({ index }) => index);
+  const sort = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(options.sort ?? "");
+  if (!sort) return indexes;
+  const [, column, direction] = sort;
+  const sign = direction?.toLowerCase() === "desc" ? -1 : 1;
+  // Empty values always sink to the end, whatever the direction.
+  return indexes.sort((a, b) => {
+    const x = table.rows[a].cells[column] ?? "";
+    const y = table.rows[b].cells[column] ?? "";
+    if (x === "" || y === "") return (x === "" ? 1 : 0) - (y === "" ? 1 : 0);
+    return sign * compareValues(x, y);
+  });
+}
+
+/** Group row indexes by one column's value, in first-seen order, with the empty value last. */
+export function groupRows(table: DatabaseTable, rows: readonly number[], column: string): Array<[string, number[]]> {
+  const groups = new Map<string, number[]>();
+  for (const index of rows) {
+    const value = table.rows[index].cells[column] ?? "";
+    groups.set(value, [...(groups.get(value) ?? []), index]);
+  }
+  const empty = groups.get("");
+  groups.delete("");
+  return [...groups, ...(empty ? [["", empty] as [string, number[]]] : [])];
+}
+
+/** `YYYY-MM` of the first dated row, or of `today`. */
+export function initialMonth(table: DatabaseTable, column: string, today: Date): string {
+  const first = table.rows.map((row) => row.cells[column] ?? "").find((value) => ISO_DATE.test(value));
+  return first ? first.slice(0, 7) : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Month `YYYY-MM` shifted by `delta` months. */
+export function shiftMonth(month: string, delta: number): string {
+  const [year, index] = month.split("-").map(Number);
+  const date = new Date(Date.UTC(year, index - 1 + delta, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Weeks (Monday first) covering the month, as `YYYY-MM-DD` days; days outside the month included. */
+export function monthGrid(month: string): string[][] {
+  const [year, index] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(year, index - 1, 1));
+  const start = new Date(first);
+  start.setUTCDate(1 - ((first.getUTCDay() + 6) % 7));
+  const weeks: string[][] = [];
+  const day = new Date(start);
+  do {
+    const week: string[] = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      week.push(day.toISOString().slice(0, 10));
+      day.setUTCDate(day.getUTCDate() + 1);
+    }
+    weeks.push(week);
+  } while (day.getUTCMonth() === index - 1);
+  return weeks;
+}

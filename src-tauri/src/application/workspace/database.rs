@@ -4,6 +4,7 @@ use super::Workspace;
 use crate::application::document::DocumentActor;
 use crate::application::ports::TableStore;
 use crate::contracts::*;
+use crate::domain::bundle_pack::is_bundle;
 use crate::domain::coordinates::utf16_len;
 use crate::domain::database::{
     frontmatter_properties, set_frontmatter_property, validate_name, MAX_DATABASE_ROWS,
@@ -19,11 +20,17 @@ impl Workspace {
         source: &DatabaseSource,
         tables: &dyn TableStore,
     ) -> Result<DatabaseTable, WorkspaceError> {
+        self.require_bundle_note(document_id)?;
         match source {
             DatabaseSource::Folder { path } => self.folder_table(document_id, path),
-            DatabaseSource::Sqlite { path, table } => tables.read(
+            DatabaseSource::Sqlite {
+                path,
+                table,
+                schema,
+            } => tables.read(
                 &self.sqlite_file(document_id, path)?,
                 table,
+                schema.as_deref(),
                 MAX_DATABASE_ROWS,
             ),
         }
@@ -37,13 +44,35 @@ impl Workspace {
         edit: &DatabaseEdit,
         tables: &dyn TableStore,
     ) -> Result<DatabaseTable, WorkspaceError> {
+        self.require_bundle_note(document_id)?;
         match source {
             DatabaseSource::Folder { path } => self.folder_edit(document_id, path, edit)?,
-            DatabaseSource::Sqlite { path, table } => {
-                tables.edit(&self.sqlite_file(document_id, path)?, table, edit)?
-            }
+            DatabaseSource::Sqlite {
+                path,
+                table,
+                schema,
+            } => tables.edit(
+                &self.sqlite_file(document_id, path)?,
+                table,
+                schema.as_deref(),
+                edit,
+            )?,
         }
         self.database_query(document_id, source, tables)
+    }
+
+    /// Only a bundle's `index.md` may read or write databases: a plain Markdown file someone
+    /// sends must never create or change files just by being opened.
+    fn require_bundle_note(&self, document_id: &str) -> Result<(), WorkspaceError> {
+        let path = self
+            .actor(document_id)?
+            .path()
+            .ok_or(WorkspaceError::InvalidPath)?;
+        let relative = storage::relative(&self.root, &path)?;
+        match relative.strip_suffix("/index.md") {
+            Some(folder) if is_bundle(folder) => Ok(()),
+            _ => Err(WorkspaceError::InvalidPath),
+        }
     }
 
     /// Resolve a view path against the document folder, or the root with a leading `/`.
@@ -60,7 +89,12 @@ impl Workspace {
             .split(['/', '\\'])
             .filter(|s| !s.is_empty() && *s != ".")
         {
-            base.push(segment);
+            // `push("..")` climbs only on Windows verbatim roots, so climb explicitly on every OS.
+            if segment != ".." {
+                base.push(segment);
+            } else if !base.pop() || !base.starts_with(&self.root) {
+                return Err(WorkspaceError::OutsideWorkspace);
+            }
         }
         let relative = storage::relative(&self.root, &base)?;
         self.storage.resolve(&self.root, &relative)?;
@@ -124,6 +158,7 @@ impl Workspace {
                     columns.push(DatabaseColumn {
                         name: key.clone(),
                         editable: true,
+                        kind: String::new(),
                     });
                 }
             }

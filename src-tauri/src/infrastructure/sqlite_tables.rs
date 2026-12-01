@@ -2,7 +2,7 @@
 
 use crate::application::ports::TableStore;
 use crate::contracts::{DatabaseColumn, DatabaseEdit, DatabaseRow, DatabaseTable, WorkspaceError};
-use crate::domain::database::sqlite_identifier;
+use crate::domain::database::{create_table_statement, sqlite_identifier};
 use rusqlite::{types::ValueRef, Connection};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -17,15 +17,28 @@ fn io(error: rusqlite::Error) -> WorkspaceError {
     }
 }
 
-/// Open the file and create a starter table so a new view has somewhere to put rows.
-fn open(file: &Path, table: &str) -> Result<(Connection, String), WorkspaceError> {
+/// Open the file and create a missing table from the block's `schema`, or a starter table.
+fn open(
+    file: &Path,
+    table: &str,
+    schema: Option<&str>,
+) -> Result<(Connection, String), WorkspaceError> {
     let quoted = sqlite_identifier(table)?;
     let connection = Connection::open(file).map_err(io)?;
-    connection
-        .execute_batch(&format!(
-            "CREATE TABLE IF NOT EXISTS {quoted} (id INTEGER PRIMARY KEY, title TEXT)"
-        ))
+    let exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+            [table],
+            |row| row.get(0),
+        )
         .map_err(io)?;
+    if !exists {
+        let create = match schema {
+            Some(sql) => create_table_statement(sql, table)?.to_owned(),
+            None => format!("CREATE TABLE {quoted} (id INTEGER PRIMARY KEY, title TEXT)"),
+        };
+        connection.execute(&create, []).map_err(io)?;
+    }
     Ok((connection, quoted))
 }
 
@@ -46,9 +59,10 @@ impl TableStore for SqliteTables {
         &self,
         file: &Path,
         table: &str,
+        schema: Option<&str>,
         limit: usize,
     ) -> Result<DatabaseTable, WorkspaceError> {
-        let (connection, quoted) = open(file, table)?;
+        let (connection, quoted) = open(file, table, schema)?;
         let mut info = connection
             .prepare(&format!("PRAGMA table_info({quoted})"))
             .map_err(io)?;
@@ -57,6 +71,7 @@ impl TableStore for SqliteTables {
                 Ok(DatabaseColumn {
                     name: row.get::<_, String>(1)?,
                     editable: row.get::<_, i64>(5)? == 0,
+                    kind: row.get::<_, String>(2)?,
                 })
             })
             .map_err(io)?
@@ -91,8 +106,14 @@ impl TableStore for SqliteTables {
     }
 
     /// Insert, delete, update or add a TEXT column with bound values only.
-    fn edit(&self, file: &Path, table: &str, edit: &DatabaseEdit) -> Result<(), WorkspaceError> {
-        let (connection, quoted) = open(file, table)?;
+    fn edit(
+        &self,
+        file: &Path,
+        table: &str,
+        schema: Option<&str>,
+        edit: &DatabaseEdit,
+    ) -> Result<(), WorkspaceError> {
+        let (connection, quoted) = open(file, table, schema)?;
         /// Parse a row id sent back by the view.
         fn rowid(id: &str) -> Result<i64, WorkspaceError> {
             id.parse().map_err(|_| WorkspaceError::NotFound)
@@ -135,14 +156,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("tasks.sqlite");
         let store = SqliteTables;
-        let empty = store.read(&file, "タスク", 10).unwrap();
+        let empty = store.read(&file, "タスク", None, 10).unwrap();
         assert_eq!(empty.columns.len(), 2);
         assert!(!empty.columns[0].editable);
-        store.edit(&file, "タスク", &DatabaseEdit::AddRow).unwrap();
+        store
+            .edit(&file, "タスク", None, &DatabaseEdit::AddRow)
+            .unwrap();
         store
             .edit(
                 &file,
                 "タスク",
+                None,
                 &DatabaseEdit::AddColumn {
                     name: "状態".into(),
                 },
@@ -152,6 +176,7 @@ mod tests {
             .edit(
                 &file,
                 "タスク",
+                None,
                 &DatabaseEdit::SetCell {
                     id: "1".into(),
                     column: "状態".into(),
@@ -159,12 +184,13 @@ mod tests {
                 },
             )
             .unwrap();
-        let table = store.read(&file, "タスク", 10).unwrap();
+        let table = store.read(&file, "タスク", None, 10).unwrap();
         assert_eq!(table.rows[0].cells["状態"], "完了");
         assert!(store
             .edit(
                 &file,
                 "タスク",
+                None,
                 &DatabaseEdit::SetCell {
                     id: "1".into(),
                     column: "x\" = 1; --".into(),
@@ -173,8 +199,45 @@ mod tests {
             )
             .is_err());
         store
-            .edit(&file, "タスク", &DatabaseEdit::DeleteRow { id: "1".into() })
+            .edit(
+                &file,
+                "タスク",
+                None,
+                &DatabaseEdit::DeleteRow { id: "1".into() },
+            )
             .unwrap();
-        assert!(store.read(&file, "タスク", 10).unwrap().rows.is_empty());
+        assert!(store
+            .read(&file, "タスク", None, 10)
+            .unwrap()
+            .rows
+            .is_empty());
+    }
+
+    #[test]
+    /// A block's CREATE TABLE defines a missing table once; declared types reach the view.
+    fn creates_a_missing_table_from_the_block_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("db.sqlite");
+        let store = SqliteTables;
+        let schema = "CREATE TABLE 本 (題名 TEXT, 読了 BOOLEAN, 日付 DATE);";
+        let table = store.read(&file, "本", Some(schema), 10).unwrap();
+        let kinds: Vec<_> = table
+            .columns
+            .iter()
+            .map(|c| (c.name.as_str(), c.kind.as_str()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [("題名", "TEXT"), ("読了", "BOOLEAN"), ("日付", "DATE")]
+        );
+        // The table exists now, so a changed schema no longer applies.
+        let again = store
+            .read(&file, "本", Some("CREATE TABLE 本 (x TEXT)"), 10)
+            .unwrap();
+        assert_eq!(again.columns.len(), 3);
+        assert!(store
+            .read(&file, "別", Some("CREATE TABLE 別 (x); DROP TABLE 本"), 10)
+            .is_err());
+        assert_eq!(store.read(&file, "本", None, 10).unwrap().columns.len(), 3);
     }
 }

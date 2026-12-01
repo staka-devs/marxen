@@ -67,15 +67,16 @@ describe("special block validators", () => {
     expect("error" in parseAsciiStlTriangles("solid x")).toBe(true);
   });
 
-  it("checks Mermaid bracket balance as a pipeline pre-check", () => {
+  it("leaves Mermaid syntax to the real parser except for empty diagrams", () => {
     expect(validateMermaidStructure("flowchart LR\n    A --> B").ok).toBe(true);
-    expect(validateMermaidStructure("flowchart LR\n    A --> [").ok).toBe(false);
+    expect(validateMermaidStructure("flowchart LR\n    A>非対称] --> B[\"括弧 ( だけ\"]").ok).toBe(true);
     expect(validateMermaidStructure("").ok).toBe(false);
   });
 
   it("checks math brace balance as a MathJax pre-check", () => {
     expect(validateMathContent("E = mc^2").ok).toBe(true);
     expect(validateMathContent("\\frac{1}{").ok).toBe(false);
+    expect(validateMathContent("\\left\\{ x \\right.").ok).toBe(true);
     expect(validateMathContent("").ok).toBe(false);
   });
 });

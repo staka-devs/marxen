@@ -1009,7 +1009,21 @@ export const japaneseMessages = {
   "下へ移動": "下へ移動",
   "複製": "複製",
   "未設定": "未設定",
-  "このフォルダーにノートがありません。": "このフォルダーにノートがありません。"
+  "このフォルダーにノートがありません。": "このフォルダーにノートがありません。",
+  "データベース（カレンダー）": "データベース（カレンダー）",
+  "データベース（ノートの一覧）": "データベース（ノートの一覧）",
+  "CREATE TABLE は sqlite: のデータベースにだけ書けます。": "CREATE TABLE は sqlite: のデータベースにだけ書けます。",
+  "CREATE TABLE の表の名前を table: と同じにしてください。": "CREATE TABLE の表の名前を table: と同じにしてください。",
+  "ボード": "ボード",
+  "ギャラリー": "ギャラリー",
+  "リスト": "リスト",
+  "カレンダー": "カレンダー",
+  "行がありません。「新規」で追加できます。": "行がありません。「新規」で追加できます。",
+  "一致する行がありません。": "一致する行がありません。",
+  "ボードにする列がありません。group: で列を指定してください。": "ボードにする列がありません。group: で列を指定してください。",
+  "カレンダーにする日付の列がありません。date: で列を指定してください。": "カレンダーにする日付の列がありません。date: で列を指定してください。",
+  "前の月": "前の月",
+  "次の月": "次の月"
 } as const;
 
 /** Complete English catalog checked against every Japanese key. */
@@ -2023,7 +2037,21 @@ export const englishMessages = {
   "下へ移動": "Move down",
   "複製": "Duplicate",
   "未設定": "No value",
-  "このフォルダーにノートがありません。": "This folder has no notes."
+  "このフォルダーにノートがありません。": "This folder has no notes.",
+  "データベース（カレンダー）": "Database (calendar)",
+  "データベース（ノートの一覧）": "Database (notes in this folder)",
+  "CREATE TABLE は sqlite: のデータベースにだけ書けます。": "CREATE TABLE only works with a sqlite: database.",
+  "CREATE TABLE の表の名前を table: と同じにしてください。": "Use the same table name in CREATE TABLE and table:.",
+  "ボード": "Board",
+  "ギャラリー": "Gallery",
+  "リスト": "List",
+  "カレンダー": "Calendar",
+  "行がありません。「新規」で追加できます。": "No rows yet. Add one with New.",
+  "一致する行がありません。": "No matching rows.",
+  "ボードにする列がありません。group: で列を指定してください。": "No column to group the board by. Name one with group:.",
+  "カレンダーにする日付の列がありません。date: で列を指定してください。": "No date column for the calendar. Name one with date:.",
+  "前の月": "Previous month",
+  "次の月": "Next month"
 } satisfies Record<keyof typeof japaneseMessages, string>;
 
 /** Regional overlays reviewed per message; all other keys use standard Japanese. */

@@ -6,7 +6,6 @@
 
 import type { TextEdit } from "../contracts/contracts";
 import type { LabelKey } from "../contracts/localization";
-import { parseFrontmatter, setPropertyEdit } from "./frontmatter";
 
 /** A block's UTF-16 range in the source. */
 export interface BlockRange {
@@ -23,14 +22,17 @@ export interface BlockTemplate {
   keywords: string;
   text: string;
   caret: number;
-  /** Database views need `database: true` in the note's frontmatter. */
-  database?: boolean;
 }
 
 /** Build a template whose caret sits at the `|` marker (or the end). */
-function template(id: string, label: LabelKey, icon: string, keywords: string, marked: string, database = false): BlockTemplate {
+function template(id: string, label: LabelKey, icon: string, keywords: string, marked: string): BlockTemplate {
   const caret = marked.indexOf("|");
-  return { id, label, icon, keywords, text: marked.replace("|", ""), caret: caret < 0 ? marked.length : caret, database };
+  return { id, label, icon, keywords, text: marked.replace("|", ""), caret: caret < 0 ? marked.length : caret };
+}
+
+/** A SQLite database block whose table is defined by SQL the user can edit before first use. */
+function sqlDatabase(view: string): string {
+  return ["```database", "sqlite: database.db", `view: ${view}`, "CREATE TABLE タスク (", "  名前 TEXT,", "  状態 TEXT,", "  期限 DATE,", "  完了 BOOLEAN", ");", "```"].join("\n");
 }
 
 /** Blocks offered by the `/` menu and the block handle's `+`. */
@@ -50,27 +52,17 @@ export const BLOCK_TEMPLATES: readonly BlockTemplate[] = [
   template("math", "数式", "∑", "math equation latex", "$$\n|\n$$"),
   template("table", "表", "▦", "table grid", "| 列1 | 列2 |\n| --- | --- |\n| | |"),
   template("mermaid", "図（Mermaid）", "⧉", "mermaid diagram chart", "```mermaid\nflowchart TD\n  A[開始] --> B[終了]\n```"),
-  template("database", "データベース（表）", "⊞", "database table db notion", "```database\nfolder: .\n```", true),
-  template("board", "データベース（ボード）", "▥", "database board kanban notion", "```database\nfolder: .\nview: board\ngroup: status\n```", true),
+  template("database", "データベース（表）", "⊞", "database table db sql sqlite notion", sqlDatabase("table")),
+  template("board", "データベース（ボード）", "▥", "database board kanban notion", sqlDatabase("board")),
+  template("calendar", "データベース（カレンダー）", "▦", "database calendar date notion", sqlDatabase("calendar")),
+  template("notes", "データベース（ノートの一覧）", "☰", "database folder notes notion", "```database\nfolder: ..\nview: gallery\n```"),
 ];
 
-/** Templates whose label (translated or not), id or keywords contain `query`. */
-export function filterTemplates(query: string, label: (key: LabelKey) => string): BlockTemplate[] {
+/** Templates whose label (translated or not), id or keywords contain `query`; database blocks only when the note can show them. */
+export function filterTemplates(query: string, label: (key: LabelKey) => string, databases: boolean): BlockTemplate[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) return [...BLOCK_TEMPLATES];
-  return BLOCK_TEMPLATES.filter((item) => `${item.id} ${item.keywords} ${item.label} ${label(item.label)}`.toLowerCase().includes(needle));
-}
-
-/** Edit that turns on database views for the note, or null when already on. */
-export function databaseFlagEdit(text: string): TextEdit | null {
-  const front = parseFrontmatter(text);
-  const flag = front?.properties.find((property) => property.key === "database");
-  if (flag?.value.trim().toLowerCase() === "true") return null;
-  if (flag) return setPropertyEdit(text, "database", "true");
-  if (!front) return { range: { start: 0, end: 0 }, text: "---\ndatabase: true\n---\n" };
-  // Insert just before the closing `---` line.
-  const close = text.lastIndexOf("---", front.end - 1);
-  return { range: { start: close, end: close }, text: "database: true\n" };
+  return BLOCK_TEMPLATES.filter((item) => (databases || !item.text.startsWith("```database"))
+    && `${item.id} ${item.keywords} ${item.label} ${label(item.label)}`.toLowerCase().includes(needle));
 }
 
 /**

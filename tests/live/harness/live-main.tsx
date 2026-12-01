@@ -3,7 +3,8 @@
 import { useCallback, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CodeMirrorEditor, type EditorSelection, type ExternalCursor } from "../../../src/presentation/editor/CodeMirrorEditor";
-import type { TextEdit } from "../../../src/contracts/contracts";
+import type { DatabaseEdit, DatabaseSource, DatabaseTable, TextEdit } from "../../../src/contracts/contracts";
+import type { DatabaseViewer } from "../../../src/presentation/database/hydrate-databases";
 import { DEFAULT_EDITOR_PREFERENCES, type EditorPreferences } from "../../../src/domain/editor-preferences";
 import "../../../src/styles.css";
 import type { Language } from "../../../src/contracts/language";
@@ -53,6 +54,43 @@ function applyEditsToText(before: string, edits: TextEdit[]): string {
     out = out.slice(0, edit.range.start) + edit.text + out.slice(edit.range.end);
   }
   return out;
+}
+
+/** Column names and declared types from a CREATE TABLE body (`name TYPE,` lines). */
+function schemaColumns(schema: string | null): Array<{ name: string; kind: string }> {
+  const body = schema?.slice(schema.indexOf("(") + 1, schema.lastIndexOf(")")) ?? "id INTEGER, title TEXT";
+  return body.split(",").map((part) => part.trim().split(/\s+/)).filter((words) => words[0]).map(([name, kind = ""]) => ({ name, kind }));
+}
+
+/**
+ * In-memory stand-in for the native SQLite store, so browser tests can drive
+ * every database view. Tables are created from the block's schema on first read.
+ */
+function memoryDatabase(): DatabaseViewer {
+  const tables = new Map<string, DatabaseTable>();
+  let nextId = 1;
+  /** Table for a source, created on first use. */
+  const tableFor = (source: DatabaseSource): DatabaseTable => {
+    const key = JSON.stringify([source.path, source.kind === "sqlite" ? source.table : ""]);
+    if (!tables.has(key)) {
+      const columns = schemaColumns(source.kind === "sqlite" ? source.schema : null).map((column) => ({ ...column, editable: true }));
+      tables.set(key, { columns, rows: [], truncated: false });
+    }
+    return tables.get(key)!;
+  };
+  return {
+    /** Copy the current rows. */
+    query: async (source) => structuredClone(tableFor(source)),
+    /** Apply one edit and return the rows. */
+    edit: async (source, edit: DatabaseEdit) => {
+      const table = tableFor(source);
+      if (edit.kind === "addRow") table.rows.push({ id: String(nextId++), path: null, cells: {} });
+      if (edit.kind === "deleteRow") table.rows = table.rows.filter((row) => row.id !== edit.id);
+      if (edit.kind === "setCell") table.rows.find((row) => row.id === edit.id)!.cells[edit.column] = edit.value;
+      if (edit.kind === "addColumn") table.columns.push({ name: edit.name, editable: true, kind: "TEXT" });
+      return structuredClone(table);
+    },
+  };
 }
 
 interface HarnessApi {
@@ -106,6 +144,7 @@ function Harness() {
   selectionRef.current = selection;
   const seqRef = useRef(0);
   const imageCallsRef = useRef<string[]>([]);
+  const database = useRef(memoryDatabase()).current;
   // Stand-in for the UI-owned Rust loader: resolves after a delay so stale
   // passes can be observed, and records every requested relative source.
   /**
@@ -157,6 +196,7 @@ function Harness() {
         allowTextInput={vimMode === "insert" || vimMode === "replace"}
         externalCursor={cursor}
         resolveImage={resolveImage}
+        database={database}
         onGuiEdits={(list) => {
           setEdits((prev) => [...prev, list]);
           // Simulate the backend round-trip synchronously for tests.

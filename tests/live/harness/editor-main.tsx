@@ -124,6 +124,10 @@ const backend = {
   pollEvents: async () => [],
   /** Supply a harmless active configuration descriptor. */
   fetchConfig: async () => ({ path: null, errors: [], copyKeys: {} }),
+  /** Record database reads and answer with one row; the shell decides whether to ask. */
+  queryDatabase: async () => { calls.push("database_query"); return { columns: [{ name: "名前", kind: "TEXT", editable: true }], rows: [{ id: "1", path: null, cells: { 名前: "買い物" } }], truncated: false }; },
+  /** Refuse edits: only reading is exercised here. */
+  editDatabase: async () => { throw new Error("fixture database is read-only"); },
 };
 
 interface FixtureApi {

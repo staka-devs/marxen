@@ -52,15 +52,14 @@ const SVG_EXEC_URL = /^\s*(javascript|vbscript|data)\s*:/i;
  * unit-testable; returns "" when the SVG does not parse.
  */
 export function sanitizeSvg(svg: string): string {
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-  } catch {
-    return "";
-  }
-  if (doc.querySelector("parsererror")) return "";
-  doc.querySelectorAll("script").forEach((el) => el.remove());
-  const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_ELEMENT);
+  // HTML parsing, not XML: Mermaid labels are HTML inside <foreignObject>
+  // (e.g. an unclosed <br>), which a strict XML parse rejects outright.
+  const template = document.createElement("template");
+  template.innerHTML = svg;
+  const root = template.content.querySelector("svg");
+  if (!root) return "";
+  root.querySelectorAll("script,iframe,object,embed").forEach((el) => el.remove());
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   let node = walker.currentNode as Element | null;
   while (node) {
     for (const attr of Array.from(node.attributes)) {
@@ -73,7 +72,7 @@ export function sanitizeSvg(svg: string): string {
     }
     node = walker.nextNode() as Element | null;
   }
-  return new XMLSerializer().serializeToString(doc);
+  return root.outerHTML;
 }
 
 /** Hydrate Mermaid blocks with sanitized SVG, skipping invalid. */ async function hydrateMermaid(root: HTMLElement, signal?: AbortSignal, t: Translator = japaneseTranslator): Promise<void> {
@@ -83,7 +82,9 @@ export function sanitizeSvg(svg: string): string {
   if (blocks.length === 0) return;
   const { default: mermaid } = await import("mermaid");
   signal?.throwIfAborted();
-  mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+  // Follow the app palette: dark and high-contrast themes get Mermaid's dark theme.
+  const dark = ["dark", "contrast"].includes(root.closest("[data-theme]")?.getAttribute("data-theme") ?? "");
+  mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict" });
   for (const block of blocks) {
     if (signal?.aborted) return;
     if (block.dataset.invalid === "true") continue;

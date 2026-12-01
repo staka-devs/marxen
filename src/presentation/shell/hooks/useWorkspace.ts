@@ -639,7 +639,7 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
       setMarkdownPrompt(null);
       const notePath = bundle ? `${bundle}/index.md` : extension === "keep" ? path : withExtension;
       const title = (bundle ?? path).split("/").at(-1)!.replace(/\.(marxen|md|markdown)$/i, "");
-      const open = await workspaceGateway!.createMarkdown(notePath, bundle ? `---\ndatabase: true\n---\n# ${title}\n` : "", scopeFor(target));
+      const open = await workspaceGateway!.createMarkdown(notePath, bundle ? `# ${title}\n` : "", scopeFor(target));
       if (epoch !== generation.current) return;
       registry.noteSnapshot(open.snapshot);
       const doc = docFromOpen(open);

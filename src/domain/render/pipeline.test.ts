@@ -18,6 +18,15 @@ describe("render pipeline", () => {
     expect(html).toContain('href="https://example.com/x"');
   });
 
+  it("keeps typed line breaks, repeated spaces and extra blank lines", async () => {
+    const { html } = await renderMarkdownDocument("一行目\n二行目  と   空白\n\n\n\n次の段落\n\n普通の段落\n\n- a\n  b\n");
+    expect(html).toMatch(/一行目<br>\s*二行目/);
+    expect(html).toContain("と\u00a0\u00a0 空白");
+    expect(html.match(/marxen-blank-line/g)?.length).toBe(2);
+    expect(html).toMatch(/a<br>\s*b<\/li>/);
+    expect(html).not.toMatch(/次の段落<\/p>\s*<div class="marxen-blank-line"/);
+  });
+
   it("renders all five GitHub alert kinds with icons", async () => {
     const { html } = await renderMarkdownDocument(
       ["> [!NOTE]\n> note", "> [!TIP]\n> tip", "> [!IMPORTANT]\n> important", "> [!WARNING]\n> warning", "> [!CAUTION]\n> caution"].join("\n\n"),
@@ -49,13 +58,22 @@ describe("render pipeline", () => {
     // (rehype-stringify escapes `<` as &#x3C; and leaves `>` literal.)
     expect(html).toContain("&#x3C;script>alert(1)&#x3C;/script>");
     expect(html).not.toContain("<script>alert");
-    expect(html).toContain("強調表示には対応していません");
+    expect(html).not.toContain("強調表示には対応していません");
+  });
+
+  it("loads common languages and fence aliases on demand", async () => {
+    const { html } = await renderMarkdownDocument(["```py", "print(1)", "```", "", "```sql", "SELECT 1;", "```", "", "```go", "func main() {}", "```"].join("\n"));
+    expect(html.match(/class="shiki/g)?.length).toBe(3);
   });
 
   it("renders valid math with MathJax SVG and keeps malformed math as raw with an error", async () => {
     const valid = await renderMarkdownDocument("インライン $E = mc^2$ と表示数式。\n\n$$\n\\int_0^1 x^2 dx\n$$\n");
     expect(valid.html).toContain("mjx-container");
     expect(valid.diagnostics).toEqual([]);
+
+    const latex = await renderMarkdownDocument("式 \\(\\left\\{ x \\right.\\) と\n\n\\[\n\\sum_{i=1}^n i\n\\]\n");
+    expect(latex.html.match(/mjx-container/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(latex.diagnostics).toEqual([]);
 
     const broken = await renderMarkdownDocument("$$\n\\frac{1}{\n$$\n");
     expect(broken.html).toContain("marxen-error");
@@ -97,7 +115,8 @@ describe("render pipeline", () => {
     const { html, diagnostics } = await renderMarkdownDocument(source);
     // The pipeline never mutates its input.
     expect(source).toBe(before);
-    for (const code of ["mermaid-invalid", "math-invalid", "geojson-invalid", "topojson-invalid", "stl-invalid"]) {
+    // Mermaid syntax is judged by Mermaid itself on hydrate, not by this pre-check.
+    for (const code of ["math-invalid", "geojson-invalid", "topojson-invalid", "stl-invalid"]) {
       expect(diagnostics.some((item) => item.code === code)).toBe(true);
     }
     expect(html).toContain("data-invalid=\"true\"");
