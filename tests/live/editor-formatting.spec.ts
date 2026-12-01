@@ -186,3 +186,20 @@ test("database blocks run only in a bundle note; plain Markdown shows the code a
   await page.keyboard.type("/");
   await expect(page.getByRole("option", { name: /データベース（ボード）/ })).toBeVisible();
 });
+
+test("a pending cursor echo never moves the caret back behind newly typed text", async ({ page }) => {
+  const text = "abc\n\n";
+  await openFixture(page, { text, mode: "insert" });
+  await page.evaluate(() => window.__editorFixture.select(0, 0));
+  await expect.poll(() => page.evaluate(() => window.__editorFixture.getCalls())).toContain("cursor:0@0");
+  await page.evaluate(async (at) => {
+    window.__editorFixture.select(at, at);
+    // Microtasks only: the echo of this selection is queued in React, but not rendered, when the text arrives.
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+    document.execCommand("insertText", false, "/");
+  }, text.length);
+  await expect.poll(() => page.evaluate(() => window.__editorFixture.getText())).toBe(`${text}/`);
+  await page.keyboard.type("h");
+  await expect.poll(() => page.evaluate(() => window.__editorFixture.getText())).toBe(`${text}/h`);
+  await expect(page.getByRole("listbox", { name: "ブロックを挿入" })).toBeVisible();
+});
