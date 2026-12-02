@@ -31,7 +31,7 @@ export function plainCodeLines(text: string): { skip: number; count: number } | 
   return count > 0 ? { skip: 1, count } : null;
 }
 
-export interface LiveBlock {
+interface LiveBlock {
   /** `heading`, `paragraph`, `code`, `math`, `table`, `list`, `blockquote`, `alert:note`, `html`, `thematicBreak`. */
   kind: string;
   /** UTF-16 offsets into the original source, `[from, to)`. */

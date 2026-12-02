@@ -30,7 +30,7 @@ export function displayUnifiedDiff(unified: string, label: string): string {
  * Maps wire statuses to user-facing progress text. Cancelled tools use a
  * distinct short label so assistant cancellation text stays unique.
  */
-export function toolStatusLabel(status: ChatTool["status"], t: Translator): string {
+function toolStatusLabel(status: ChatTool["status"], t: Translator): string {
   switch (status) {
     case "pending":
       return t("待機中");
@@ -53,7 +53,7 @@ const KIND_LABELS: Record<string, LabelKey> = {
 };
 
 /** Strip the agent's private working-copy folder from text, leaving workspace-relative names. */
-export function withoutStaging(text: string): string {
+function withoutStaging(text: string): string {
   return text.replace(/(?:[A-Za-z]:)?[\\/]?(?:[^\s\\/]+[\\/])*marxen-staging[\\/][^\s\\/]+(?:[\\/]|(?=\s|$))/g, "");
 }
 
@@ -83,7 +83,7 @@ function diffLines(oldText: string | null, newText: string): Array<{ sign: "-" |
  * Shared by tool progress and permission cards so an approval shows exactly
  * what will run or change.
  */
-export function ToolDetails({ kind, detail, locations, content }: { kind?: string; detail?: string; locations?: Array<{ path: string; line?: number }>; content?: ToolCallContent[] }) {
+function ToolDetails({ kind, detail, locations, content }: { kind?: string; detail?: string; locations?: Array<{ path: string; line?: number }>; content?: ToolCallContent[] }) {
   const { t } = useI18n();
   const label = kind && KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : null;
   const text = content?.flatMap((item) => (item.type === "content" ? [item.text] : [])).join("\n").trim();
@@ -172,7 +172,7 @@ export function PlanCard({ entries }: { entries: PlanEntry[] }) {
 }
 
 /** Props for the interactive permission choice card. */
-export interface PermissionCardProps {
+interface PermissionCardProps {
   /** Surfaced request with actual options and settlement state. */
   permission: ChatPermission;
   /** Answer the pending request with the exact chosen option ID. */
@@ -261,7 +261,7 @@ export function PermissionCard({ permission, onChoose }: PermissionCardProps) {
  * headers name the real file; never shows internal copy, document, or
  * staging IDs.
  */
-export function ChangedFileCard({
+function ChangedFileCard({
   label,
   state,
   unified,

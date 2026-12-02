@@ -12,7 +12,7 @@ import { ChangedFileList } from "./ai/agent-cards";
  * actual saved/failed files. No internal mechanics paragraph or raw
  * live/staging identifiers appear in product text.
  */
-export interface ReviewPanelProps {
+interface ReviewPanelProps {
   copyId: string | null;
   diffs: IsolationDiff[];
   /** New agent-created Markdown files for import in one action. */

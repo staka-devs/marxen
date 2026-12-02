@@ -10,7 +10,7 @@ import { trapDialogTab } from "../workspace/dialogFocus";
 import { ProviderIcon } from "./provider-icon";
 import { describeApiConnection } from "./ApiConnections";
 
-export interface AiVisibilitySettingsProps {
+interface AiVisibilitySettingsProps {
   preferences: AiViewPreferences;
   /** Apply only view preferences, never the active provider or model configuration. */
   onPreferences: (next: AiViewPreferences) => void;

@@ -9,7 +9,7 @@ import type { ChatConversation, ChatMessage } from "./ai-conversation";
 /** Newest conversations kept on disk. */
 export const MAX_STORED_CONVERSATIONS = 50;
 /** Total stored JSON size; oldest conversations are dropped beyond it. */
-export const MAX_STORED_CHARS = 2_000_000;
+const MAX_STORED_CHARS = 2_000_000;
 
 const STATES = new Set(["done", "error", "cancelled"]);
 

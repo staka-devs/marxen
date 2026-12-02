@@ -4,7 +4,7 @@
 // modes. It never mutates the Markdown source: malformed blocks keep their
 // raw text and gain a visible Japanese error so editing can continue.
 
-export type RenderDiagnosticCode =
+type RenderDiagnosticCode =
   | "mermaid-invalid"
   | "math-invalid"
   | "geojson-invalid"
@@ -38,8 +38,8 @@ export interface RenderResult {
 }
 
 /** Fenced languages with a dedicated local view (map / 3D / diagram / math). */
-export const SPECIAL_LANGUAGES = ["mermaid", "geojson", "topojson", "stl", "database"] as const;
-export type SpecialLanguage = (typeof SPECIAL_LANGUAGES)[number];
+const SPECIAL_LANGUAGES = ["mermaid", "geojson", "topojson", "stl", "database"] as const;
+type SpecialLanguage = (typeof SPECIAL_LANGUAGES)[number];
 
 /**
  * Check whether a fenced language has a dedicated local view.

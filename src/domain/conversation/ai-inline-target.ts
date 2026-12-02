@@ -3,7 +3,7 @@
 // half-open offsets into the full document text so the exact base context is
 // preserved for Rust authorization.
 
-export interface InlineTarget {
+interface InlineTarget {
   start: number;
   end: number;
   kind: "selection" | "paragraph";

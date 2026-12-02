@@ -37,7 +37,7 @@ export async function pickConfigFile(title: string = japaneseMessages["Neovim ши
 const PACK_FILTER = [{ name: "Marxen", extensions: ["marxenpack"] }];
 
 /** Pick a `.marxenpack` to import; null when cancelled or outside Tauri. */
-export async function pickPack(title: string): Promise<string | null> {
+async function pickPack(title: string): Promise<string | null> {
   if (!isDesktop()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
   const selected = await open({ directory: false, multiple: false, title, filters: PACK_FILTER });
@@ -45,21 +45,21 @@ export async function pickPack(title: string): Promise<string | null> {
 }
 
 /** Choose where to save an exported `.marxenpack`; null when cancelled or outside Tauri. */
-export async function pickPackDestination(title: string, defaultName: string): Promise<string | null> {
+async function pickPackDestination(title: string, defaultName: string): Promise<string | null> {
   if (!isDesktop()) return null;
   const { save } = await import("@tauri-apps/plugin-dialog");
   return (await save({ title, defaultPath: defaultName, filters: PACK_FILTER })) ?? null;
 }
 
 /** Choose where to save an exported PDF; null when cancelled or outside Tauri. */
-export async function pickPdfDestination(title: string, defaultName: string): Promise<string | null> {
+async function pickPdfDestination(title: string, defaultName: string): Promise<string | null> {
   if (!isDesktop()) return null;
   const { save } = await import("@tauri-apps/plugin-dialog");
   return (await save({ title, defaultPath: defaultName, filters: [{ name: "PDF", extensions: ["pdf"] }] })) ?? null;
 }
 
 /** Ask in a native warning dialog; false when cancelled or outside Tauri. */
-export async function confirmAction(message: string, okLabel: string, cancelLabel: string): Promise<boolean> {
+async function confirmAction(message: string, okLabel: string, cancelLabel: string): Promise<boolean> {
   if (!isDesktop()) return false;
   const { confirm } = await import("@tauri-apps/plugin-dialog");
   return confirm(message, { title: "Marxen", kind: "warning", okLabel, cancelLabel });

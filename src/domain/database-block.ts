@@ -35,12 +35,12 @@ export interface DatabaseOptions {
 }
 
 /** Parsed block: a source to query and how to show it, or a message for the error box. */
-export type DatabaseBlock = { ok: true; source: DatabaseSource; options: DatabaseOptions } | { ok: false; message: string };
+type DatabaseBlock = { ok: true; source: DatabaseSource; options: DatabaseOptions } | { ok: false; message: string };
 
 const CREATE_TABLE = /^\s*CREATE\s+TABLE\b/i;
 
 /** Table name a `CREATE TABLE` statement defines, quoted or bare. */
-export function createdTable(sql: string): string | null {
+function createdTable(sql: string): string | null {
   const match = /^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([^\s(]+))/i.exec(sql);
   return match ? (match[1] ?? match[2] ?? match[3] ?? match[4]) : null;
 }

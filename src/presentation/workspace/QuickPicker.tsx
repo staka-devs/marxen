@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { listMove, movedIndex } from "../ui/list-keys";
 
-export interface PickerItem {
+interface PickerItem {
   id: string;
   label: string;
   detail?: string;

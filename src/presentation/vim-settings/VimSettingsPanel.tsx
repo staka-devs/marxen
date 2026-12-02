@@ -11,7 +11,7 @@ import type { VimSettingsModel } from "./useVimSettings";
 import "../settings-controls.css";
 
 /** Props for the Vim settings editor and its optional native file picker. */
-export interface VimSettingsPanelProps {
+interface VimSettingsPanelProps {
   /** Editor state from `useVimSettings`. */
   model: VimSettingsModel;
   /** Browse for a config file natively, if available. */

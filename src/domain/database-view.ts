@@ -102,9 +102,9 @@ function compareValues(a: string, b: string): number {
 }
 
 /** A block filter `column op value`. */
-export interface DatabaseFilter { column: string; op: string; value: string }
+interface DatabaseFilter { column: string; op: string; value: string }
 /** A block sort `column [asc|desc]`. */
-export interface DatabaseSort { column: string; descending: boolean }
+interface DatabaseSort { column: string; descending: boolean }
 
 /** Read a block filter; null when it is empty or unreadable. */
 export function parseFilter(filter: string | undefined): DatabaseFilter | null {

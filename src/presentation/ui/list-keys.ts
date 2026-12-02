@@ -1,7 +1,7 @@
 // Keyboard movement shared by every list, menu and picker (presentation).
 
 /** Where a key moves the highlight: one step, or to an end. */
-export type ListMove = 1 | -1 | "first" | "last";
+type ListMove = 1 | -1 | "first" | "last";
 
 /** The parts of a key event that decide a list movement. */
 interface ListKey {

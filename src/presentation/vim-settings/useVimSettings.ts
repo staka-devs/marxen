@@ -18,7 +18,7 @@ import {
 } from "../../application/vim-settings/vim-settings-service";
 
 /** Injected gateway and initial path for the vim-settings editor. */
-export interface VimSettingsArgs {
+interface VimSettingsArgs {
   /** Native gateway for fingerprint-guarded config reads and writes. */
   gateway: VimSettingsGateway;
   /** Explicit config path, or null/empty for the app-specific standard config. */

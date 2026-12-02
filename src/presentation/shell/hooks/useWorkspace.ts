@@ -40,7 +40,7 @@ type RenameRequest =
   | { kind: "folder"; source: string; generation: number; target: ExplorerTarget };
 
 /** Injected ports for workspace lifecycle, search, events, and views. */
-export interface WorkspaceArgs {
+interface WorkspaceArgs {
   /** True on desktop; the browser demo searches local samples only. */
   desktop: boolean;
   /** Layout persistence, separate from native unsaved recovery. */
@@ -70,7 +70,7 @@ export interface WorkspaceArgs {
 }
 
 /** Workspace lifecycle state and operations. */
-export interface Workspace {
+interface Workspace {
   roots: WorkspaceInfo[];
   entriesByRoot: Record<string, WorkspaceEntry[]>;
   missingRoots: string[];

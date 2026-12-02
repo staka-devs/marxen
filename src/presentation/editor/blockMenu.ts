@@ -16,7 +16,7 @@ import { parseFrontmatter } from "../../domain/frontmatter";
 import { deleteBlockEdit, duplicateBlockEdit, filterTemplates, moveBlockEdit, type BlockRange, type BlockTemplate } from "../../domain/block-edits";
 
 /** Reads the current translator at event time. */
-export type TranslatorSource = () => Translator;
+type TranslatorSource = () => Translator;
 
 interface MenuItem {
   label: string;

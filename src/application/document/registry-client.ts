@@ -39,7 +39,7 @@ import type { DocumentTransport, EditorAction } from "../ports";
 import { supportsEditorSelection } from "../../domain/editor-menu";
 
 /** Paste-image arguments pairing a save request with bytes and a range. */
-export interface PasteImageArgs {
+interface PasteImageArgs {
   request: SaveRequest;
   /** Destination folder relative to the document, or to the workspace root when it starts with `/`. */
   folder: string;
@@ -896,6 +896,3 @@ export class ReadonlyRegistry {
     return this.reject();
   }
 }
-
-/** Usable document client: serial registry on desktop, read-only in browser. */
-export type DocumentClient = RegistryClient | ReadonlyRegistry;

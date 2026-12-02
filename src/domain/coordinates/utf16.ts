@@ -5,15 +5,6 @@
 // (astral planes, e.g. emoji) occupy two units and must never be split.
 
 /**
- * Return the UTF-16 length of a document string for wire offsets.
- *
- * Equivalent to `text.length`; surrogates count as two units by definition.
- */
-export function utf16Length(text: string): number {
-  return text.length;
-}
-
-/**
  * Check whether a UTF-16 unit is a high surrogate (lead half of a pair).
  *
  * Range `0xD800..0xDBFF`; pairs must never split across edit boundaries.
@@ -47,7 +38,7 @@ export function isBoundary(text: string, offset: number): boolean {
  * Guards every wire range entry so Rust never receives a split pair; messages
  * name the offending value for actionable notices.
  */
-export function assertBoundary(text: string, offset: number, what: string): void {
+function assertBoundary(text: string, offset: number, what: string): void {
   if (!Number.isInteger(offset) || offset < 0 || offset > text.length) {
     throw new RangeError(`${what} is out of bounds: ${offset}`);
   }
@@ -56,7 +47,7 @@ export function assertBoundary(text: string, offset: number, what: string): void
   }
 }
 
-export interface LineCol {
+interface LineCol {
   /** 0-indexed line. */
   line: number;
   /** UTF-16 units from the line start (excludes the newline). */
@@ -64,7 +55,7 @@ export interface LineCol {
 }
 
 /** Byte-agnostic line starts as UTF-16 offsets (line 0 always starts at 0). */
-export function lineStarts(text: string): number[] {
+function lineStarts(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i += 1) {
     if (text[i] === "\n") starts.push(i + 1);
@@ -109,7 +100,7 @@ export function lineColToOffset(text: string, line: number, col: number): number
   return offset;
 }
 
-export interface LineRange {
+interface LineRange {
   start: number;
   /** Excludes the trailing newline. */
   end: number;
@@ -131,7 +122,7 @@ export function lineRangeAt(text: string, offset: number): LineRange {
   return { start, end, line: text.slice(start, end), lineIndex };
 }
 
-export interface TextEditLike {
+interface TextEditLike {
   range: { start: number; end: number };
   text: string;
 }

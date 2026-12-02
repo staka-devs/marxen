@@ -8,19 +8,19 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { DropGateway } from "../../application/ports";
 
 /** Window position of a native drop in physical pixels. */
-export interface NativeDropPosition {
+interface NativeDropPosition {
   x: number;
   y: number;
 }
 
 /** Native drop payload with window position and absolute paths. */
-export interface NativeDrop {
+interface NativeDrop {
   position: NativeDropPosition;
   paths: string[];
 }
 
 /** Unsubscribe function for a native drop subscription. */
-export type NativeDropUnlisten = () => void;
+type NativeDropUnlisten = () => void;
 
 /**
  * Subscribe to native drag-drop events, reporting only completed drops.

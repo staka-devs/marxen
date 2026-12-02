@@ -55,7 +55,6 @@ import type {
   AiProviderConfig,
   AiStreamEvent,
   ContextSummary,
-  CredentialRef,
   PromptContext,
   PromptMode,
   ProposalText,
@@ -64,7 +63,7 @@ import type {
 import type { AiGateway, AiProfileStore, ChatHistoryStore } from "../application/ports";
 import type { ApiConnectionControls } from "./ai/ApiConnections";
 
-export interface AiPanelProps {
+interface AiPanelProps {
   contexts: PromptContext[];
   staging: StagingTarget | null;
   /** Always validates the exact contexts; reuses the copy only on exact match. */
@@ -129,9 +128,6 @@ export interface AiPanelProps {
 
 const MODE_ORDER: PromptMode[] = ["ask", "generate", "rewrite", "workspace"];
 
-// Single-sourced in domain; re-exported for existing label imports.
-export { MODE_LABELS };
-
 /**
  * Empty-chat examples filling the composer when clicked.
  *
@@ -142,9 +138,6 @@ const EMPTY_EXAMPLES: readonly string[] = [
   "この文書の要点を3行で教えてください。",
   "選択範囲を読みやすく書き直してください。",
 ] as const;
-
-// Kept for existing imports; the implementation lives in domain.
-export { buildProviderConfig };
 
 /**
  * Map a document ID to its visible filename label, falling back to generic.
@@ -855,7 +848,4 @@ export default function AiPanel({
     </div>
   );
 }
-
-// Re-exported for tests that import labels from the panel module.
-export type { CredentialRef };
 

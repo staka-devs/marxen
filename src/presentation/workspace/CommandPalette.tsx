@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { fuzzyMatch } from "../../domain/workspace-content";
 import { QuickPicker } from "./QuickPicker";
 
-export interface PaletteCommand {
+interface PaletteCommand {
   id: string;
   label: string;
   paletteLabel?: string;

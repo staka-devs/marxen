@@ -109,15 +109,13 @@ import { useAiStaging } from "./hooks/useAiStaging";
 import { showHints } from "../ui/hints";
 import { movedIndex } from "../ui/list-keys";
 
-export type { ViewMode, NavBasis, SideView } from "./shellView";
-
 /**
  * Injected shell dependencies from the composition root.
  *
  * All native transports arrive via these narrow ports so the shell never
  * imports infrastructure directly; tests inject fakes for the same surface.
  */
-export interface WorkspaceShellProps {
+interface WorkspaceShellProps {
   languagePreference?: import("../../contracts/language").LanguagePreference;
   /** Select and persist the active presentation language without remounting the workspace. */
   onLanguagePreference?: (preference: import("../../contracts/language").LanguagePreference) => void;
@@ -500,7 +498,6 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
   const [aiVisibilityOpen, setAiVisibilityOpen] = useState(false);
   /** Restore the composer after managing its view-only preferences. */
   const closeAiVisibility = useCallback(() => setAiVisibilityOpen(false), []);
-
 
   const [preferences, setPreferences] = useState(() => {
     try {
@@ -928,7 +925,6 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
 
   // Exact AI scope, staging refs, and proposal intake live in useAiStaging
   // with the application staging service and generation fencing.
-
 
   return (
     <div data-theme={theme} data-testid="workspace-shell" style={{ "--editor-font-size": `${preferences.fontSize}px`, "--editor-line-height": preferences.lineHeight } as CSSProperties} className="marxen-workspace relative flex h-dvh flex-col overflow-hidden bg-background text-foreground">
@@ -1528,17 +1524,4 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 

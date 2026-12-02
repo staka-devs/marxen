@@ -8,7 +8,6 @@ import { japaneseTranslator } from "./localization";
 // parsed and always preserved. No Tauri, DOM, React, or browser globals.
 
 import type {
-  VimCopyKeys,
   VimMapping,
   VimSettings,
 } from "../contracts/vim-settings";
@@ -18,14 +17,12 @@ export const VIM_MANAGED_START = "\" === MARXEN MANAGED START ===";
 /** Closing marker line of the Marxen-managed region (exact text). */
 export const VIM_MANAGED_END = "\" === MARXEN MANAGED END ===";
 /** Human note emitted directly inside the managed region. */
-export const VIM_MANAGED_NOTE =
+const VIM_MANAGED_NOTE =
   "\" Managed by Marxen Settings GUI. Do not edit between markers; use Settings or the raw editor.";
 /** Vim modes allowed for GUI-managed mappings. */
-export const VIM_MAPPING_MODES = ["n", "i", "v", "x", "s", "o", "c", "t"] as const;
+const VIM_MAPPING_MODES = ["n", "i", "v", "x", "s", "o", "c", "t"] as const;
 /** Maximum mode-specific mappings in one settings value. */
-export const VIM_MAX_MAPPINGS = 64;
-/** Upper bound for a raw config file accepted by managed operations. */
-export const VIM_MAX_CONFIG_BYTES = 512 * 1024;
+const VIM_MAX_MAPPINGS = 64;
 
 /**
  * Build the default structured settings for a fresh managed block.
@@ -254,7 +251,7 @@ export function renderManagedBlock(settings: VimSettings): string[] {
  * Duplicate markers, a missing end, or a reversed order are rejections so
  * repeated edits never duplicate the block.
  */
-export function findManagedBlock(lines: string[], t: Translator = japaneseTranslator): { start: number; end: number } | null {
+function findManagedBlock(lines: string[], t: Translator = japaneseTranslator): { start: number; end: number } | null {
   const starts: number[] = [];
   const ends: number[] = [];
   lines.forEach((line, index) => {
@@ -431,27 +428,4 @@ export function previewManagedChange(
 ): { next: string; changed: boolean } {
   const next = rewriteManagedBlock(raw, settings, isLua, t);
   return { next, changed: next !== raw };
-}
-
-/** Copy-format field names in stable display order. */
-export const VIM_COPY_FORMATS = ["markdown", "text", "rich", "html"] as const;
-
-/**
- * Read a copy-format value from structured settings by field name.
- *
- * Treats unknown names as empty so review rows never throw on new fields.
- */
-export function copyKeyOf(settings: VimSettings, name: string): string {
-  const keys = settings.copyKeys as unknown as Record<string, string>;
-  return typeof keys[name] === "string" ? keys[name] : "";
-}
-
-/**
- * Replace one copy-format value, returning a new settings object.
- *
- * Unknown field names leave the settings unchanged.
- */
-export function withCopyKey(settings: VimSettings, name: string, value: string): VimSettings {
-  if (name !== "markdown" && name !== "text" && name !== "rich" && name !== "html") return settings;
-  return { ...settings, copyKeys: { ...settings.copyKeys, [name]: value } as VimCopyKeys };
 }

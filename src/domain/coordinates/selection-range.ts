@@ -8,7 +8,7 @@
 // old range automatically: `correspondRange` admits exactly one retry only
 // when the fresh text still holds the captured slice at the clamped range.
 
-export interface EditRange {
+interface EditRange {
   start: number;
   end: number;
 }

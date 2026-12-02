@@ -4,7 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { listMove, movedIndex } from "./list-keys";
 
 /** A real selectable value and its user-facing purpose. */
-export interface Choice {
+interface Choice {
   value: string;
   label: string;
   description?: string;

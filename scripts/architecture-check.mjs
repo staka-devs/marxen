@@ -1,4 +1,4 @@
-/** Verify the five product layers and documentation on handwritten named operations. */
+/** Verify the five product layers, documentation on handwritten named operations, unused exports and copied code. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
@@ -11,6 +11,7 @@ import {
   isAsExpression,
   isCallExpression,
   isConstructorDeclaration,
+  isExportAssignment,
   isExportDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -22,6 +23,9 @@ import {
   isLiteralTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceImport,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -32,6 +36,7 @@ import {
   isStringLiteral,
   isTypeAliasDeclaration,
   isVariableDeclaration,
+  isVariableStatement,
 } from "typescript/unstable/ast";
 
 // Bound the native compiler's worker pool while respecting explicit caller settings.
@@ -151,9 +156,42 @@ function checkEdge(path, line, layer, target, issues) {
   if (target && !ALLOWED[layer].has(target)) issues.push({ path, line, rule: "dependency", detail: `${layer} must not depend on ${target}` });
 }
 
+/** Name what one import or re-export reads from its module; "*" means it may read every export. */
+function importedNames(node) {
+  if (isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (!clause) return [];
+    const names = clause.name ? ["default"] : [];
+    const bindings = clause.namedBindings;
+    if (bindings && isNamespaceImport(bindings)) names.push("*");
+    if (bindings && isNamedImports(bindings)) names.push(...bindings.elements.map(element => (element.propertyName ?? element.name).text));
+    return names;
+  }
+  if (isExportDeclaration(node)) return node.exportClause && isNamedExports(node.exportClause) ? node.exportClause.elements.map(element => (element.propertyName ?? element.name).text) : ["*"];
+  return ["*"];
+}
+
+/** List the names a module exports itself, with their lines, so unread ones can be reported. */
+function exportedNames(sourceFile) {
+  const names = [];
+  for (const statement of sourceFile.statements) {
+    const line = sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile)).line + 1;
+    if (isExportAssignment(statement)) names.push({ name: "default", line });
+    else if (isExportDeclaration(statement)) {
+      if (statement.exportClause && isNamedExports(statement.exportClause)) names.push(...statement.exportClause.elements.map(element => ({ name: element.name.text, line })));
+    } else if (statement.modifiers?.some(modifier => modifier.kind === SyntaxKind.ExportKeyword)) {
+      if (statement.modifiers.some(modifier => modifier.kind === SyntaxKind.DefaultKeyword)) names.push({ name: "default", line });
+      else if (isVariableStatement(statement)) names.push(...statement.declarationList.declarations.filter(declaration => isIdentifier(declaration.name)).map(declaration => ({ name: declaration.name.text, line })));
+      else if (statement.name) names.push({ name: statement.name.text, line });
+    }
+  }
+  return names;
+}
+
 /** Inspect one bound native source file while preserving docs, edges, and resolved global identity. */
 function inspectBoundSource(path, source, root, checker, sourceFile, project) {
   const issues = [];
+  const imports = [];
   let methods = 0;
   let documented = 0;
   const layer = !isTest(path) ? layerOf(path) : null;
@@ -171,6 +209,10 @@ function inspectBoundSource(path, source, root, checker, sourceFile, project) {
     if ((isImportDeclaration(node) || isExportDeclaration(node)) && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) imported = node.moduleSpecifier.text;
     if (isImportTypeNode(node) && isLiteralTypeNode(node.argument) && isStringLiteral(node.argument.literal)) imported = node.argument.literal.text;
     if (isCallExpression(node) && (node.expression.kind === SyntaxKind.ImportKeyword || (isIdentifier(node.expression) && node.expression.text === "require")) && node.arguments[0] && isStringLiteral(node.arguments[0])) imported = node.arguments[0].text;
+    if (imported) {
+      const target = importTarget(imported, path, root, project);
+      if (target) imports.push({ target, names: importedNames(node) });
+    }
     if (layer && imported) {
       if (inner && EFFECT_PACKAGES.test(imported)) issues.push({ path, line, rule: "effect", detail: `${layer} imports platform/UI package ${imported}` });
       const target = importTarget(imported, path, root, project);
@@ -207,14 +249,15 @@ function inspectBoundSource(path, source, root, checker, sourceFile, project) {
     }
     node.forEachChild(visit);
   }
-  if (!generated(source)) visit(sourceFile);
-  return { methods, documented, issues };
+  if (generated(source)) return { methods, documented, issues, imports, exports: [] };
+  visit(sourceFile);
+  return { methods, documented, issues, imports, exports: layer ? exportedNames(sourceFile) : [] };
 }
 
 /** Inspect TypeScript declarations, import/export edges, and references to actual browser globals. */
 export function inspectTypeScript(path, source, options = {}) {
   const { root = process.cwd(), checker = null, sourceFile: existing = null, project = null } = options;
-  if (generated(source)) return { methods: 0, documented: 0, issues: [] };
+  if (generated(source)) return { methods: 0, documented: 0, issues: [], imports: [], exports: [] };
   if (existing) return inspectBoundSource(path, source, root, checker, existing, project);
   const absolute = resolve(root, path);
   if (existsSync(absolute)) {
@@ -436,6 +479,86 @@ export function inspectRust(path, source) {
   return { methods, documented, issues };
 }
 
+const CLONE_TOKENS = 40;
+const KEYWORDS = new Set("as async await break case catch class const continue crate default do else enum export extends false fn for from function if impl import in instanceof interface let loop match mod move mut new null of pub return self Self static struct super switch this throw trait true try type typeof undefined use var void where while yield Some None Ok Err".split(" "));
+
+/** Reduce code to its shape: local names become "$", while keywords, members, keys, type names and literals stay. */
+export function codeShape(path, source) {
+  let raw;
+  if (extname(path) === ".rs") {
+    const tokens = rustTokens(source);
+    const tests = rustTestMask(tokens);
+    raw = [];
+    for (let index = 0; index < tokens.length; index += 1) {
+      if (tokens[index].value === "use") while (index < tokens.length && tokens[index].value !== ";") index += 1;
+      else if (tokens[index].kind !== "doc" && !tests.has(index)) raw.push(tokens[index]);
+    }
+  } else {
+    // Imports only list names, so blank them while keeping line numbers.
+    const text = source.replace(/^import\b[^;]*;/gm, match => match.replace(/[^\n]/g, " "));
+    raw = [];
+    let line = 1;
+    for (const match of text.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[A-Za-z_$][\w$]*|\d[\w.]*|\n|\S/g)) {
+      const value = match[0];
+      if (value === "\n") { line += 1; continue; }
+      if (!value.startsWith("//") && !value.startsWith("/*")) raw.push({ value, kind: /^[A-Za-z_$]/.test(value) ? "identifier" : "symbol", line });
+      line += value.split("\n").length - 1;
+    }
+  }
+  return raw.map((token, index) => ({
+    line: token.line,
+    value: token.kind === "identifier" && !KEYWORDS.has(token.value) && !/^[A-Z]/.test(token.value) && raw[index - 1]?.value !== "." && raw[index + 1]?.value !== ":" ? "$" : token.value,
+  }));
+}
+
+/** Find code of one shape copied between two production files, reporting each file pair once. */
+export function duplicatePairs(files, size = CLONE_TOKENS) {
+  const first = new Map();
+  const pairs = new Map();
+  for (const { path, source } of files) {
+    const shape = codeShape(path, source);
+    for (let index = 0; index + size <= shape.length; index += 1) {
+      // Copies start at statements, so only windows after a statement boundary are compared.
+      if (index && ![";", "{", "}"].includes(shape[index - 1].value)) continue;
+      const key = shape.slice(index, index + size).map(token => token.value).join(" ");
+      const seen = first.get(key);
+      if (!seen) first.set(key, { path, line: shape[index].line });
+      else if (seen.path !== path) {
+        const pair = [seen.path, path].sort().join(" <-> ");
+        if (!pairs.has(pair)) pairs.set(pair, { pair, path, line: shape[index].line, other: `${seen.path}:${seen.line}` });
+      }
+    }
+  }
+  return [...pairs.values()];
+}
+
+/** Report exported names that no module imports: unused code, or an export that should be file-private. */
+export function unusedExports(results) {
+  const read = new Map();
+  for (const { imports } of results) for (const { target, names } of imports) {
+    if (!read.has(target)) read.set(target, new Set());
+    for (const name of names) read.get(target).add(name);
+  }
+  return results.flatMap(({ path, exports }) => {
+    const names = read.get(path);
+    if (names?.has("*")) return [];
+    return exports.filter(({ name }) => !names?.has(name)).map(({ name, line }) => ({ path, line, rule: "unused-export", detail: `nothing imports ${name}; delete it or drop export` }));
+  });
+}
+
+const BASELINE = "scripts/architecture-baseline.json";
+
+/** Fail on new copies, and on baseline pairs that are already shared, so the baseline can only shrink. */
+export function duplicationIssues(root, production) {
+  const known = new Set(existsSync(resolve(root, BASELINE)) ? JSON.parse(readFileSync(resolve(root, BASELINE), "utf8")).duplicates : []);
+  const found = duplicatePairs(production);
+  const current = new Set(found.map(({ pair }) => pair));
+  return [
+    ...found.filter(({ pair }) => !known.has(pair)).map(({ path, line, other }) => ({ path, line, rule: "duplication", detail: `same code as ${other}; share one implementation` })),
+    ...[...known].filter(pair => !current.has(pair)).map(pair => ({ path: BASELINE, line: 1, rule: "duplication", detail: `${pair} is no longer duplicated; remove it from the baseline` })),
+  ];
+}
+
 /** Require every production implementation to live in a layer or the small explicit composition root. */
 function placement(path) {
   if (isTest(path) || layerOf(path)) return null;
@@ -457,12 +580,15 @@ export function auditRepository(root) {
     const snapshot = api.updateSnapshot({ openProjects: [tsconfigPath], openFiles: absoluteTargets });
     const mainProject = snapshot.getProject(tsconfigPath) ?? snapshot.getProjects()[0];
     const issues = [];
+    const modules = [];
+    const production = [];
     let methods = 0;
     let documented = 0;
     for (const path of files.sort()) {
       const source = readFileSync(resolve(root, path), "utf8");
       const location = placement(path);
       if (location) issues.push({ path, line: 1, rule: "placement", detail: location });
+      if (layerOf(path) && !isTest(path) && !generated(source)) production.push({ path, source });
       if (extname(path) === ".rs") {
         const result = inspectRust(path, source);
         methods += result.methods;
@@ -478,7 +604,10 @@ export function auditRepository(root) {
       methods += result.methods;
       documented += result.documented;
       issues.push(...result.issues);
+      modules.push({ path, imports: result.imports, exports: result.exports });
     }
+    issues.push(...unusedExports(modules));
+    issues.push(...duplicationIssues(root, production));
     for (const base of ["src", "src-tauri/src"]) {
       const directories = new Set(readdirSync(resolve(root, base), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name));
       for (const layer of LAYERS) if (!directories.has(layer)) issues.push({ path: base, line: 1, rule: "placement", detail: `missing layer directory ${layer}` });

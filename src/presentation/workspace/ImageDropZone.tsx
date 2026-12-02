@@ -7,7 +7,7 @@ import type { Utf16Range, RootScope } from "../../contracts/contracts";
 export type ImageDrop = { kind: "workspace"; path: string; scope?: RootScope } | { kind: "native"; paths: string[] } | { kind: "files"; files: File[] };
 
 /** Native drop subscription injected by the composition root (Tauri webview). */
-export type NativeDropSubscribe = (
+type NativeDropSubscribe = (
   onDrop: (drop: { position: { x: number; y: number }; paths: string[] }) => void,
 ) => Promise<() => void>;
 

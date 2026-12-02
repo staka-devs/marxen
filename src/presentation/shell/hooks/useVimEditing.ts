@@ -21,7 +21,7 @@ import type { NavBasis } from "../shellView";
 import type { DocumentSession } from "./useDocumentSession";
 
 /** Injected ports for Vim key routing. */
-export interface VimEditingArgs {
+interface VimEditingArgs {
   /** True on desktop; the browser demo ignores editor keys. */
   desktop: boolean;
   /** Cursor motion basis for display-basis arrow handling. */
@@ -426,7 +426,4 @@ export function useVimEditing(args: VimEditingArgs): VimEditing {
     guiAtSelection,
   };
 }
-
-/** Return type of the Vim editing hook for sibling hook composition. */
-export type VimEditingHandle = ReturnType<typeof useVimEditing>;
 

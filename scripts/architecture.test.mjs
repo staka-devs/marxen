@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { API } from "typescript/unstable/sync";
-import { inspectRust, inspectTypeScript, layerOf } from "./architecture-check.mjs";
+import { duplicatePairs, duplicationIssues, inspectRust, inspectTypeScript, layerOf, unusedExports } from "./architecture-check.mjs";
 
 /** Create real source files for module/global resolution and clean up only this owned fixture. */
 function withSourceFixture(source, action) {
@@ -218,5 +218,47 @@ test("browser HTTP calls are detected without rejecting an injected transport na
     } finally {
       api.close();
     }
+  });
+});
+
+test("exports that nothing imports are reported, including forwarding re-exports", () => {
+  withSourceFixture("", root => {
+    const files = {
+      "src/domain/a.ts": "/** Used elsewhere. */\nexport const used = 1;\n/** Read only here. */\nexport function local() { return used; }\nconst kept = 2;\nexport { kept };",
+      "src/domain/b.ts": 'import { used } from "./a";\nexport { local as forwarded } from "./a";\n/** Read through a namespace. */\nexport const all = used;',
+      "src/domain/c.ts": 'import * as b from "./b";\n/** Reads every export of b. */\nexport default b;',
+    };
+    mkdirSync(join(root, "src/domain"), { recursive: true });
+    for (const [path, source] of Object.entries(files)) writeFileSync(join(root, path), source);
+    const modules = Object.entries(files).map(([path, source]) => ({ path, ...inspectTypeScript(path, source, { root }) }));
+    const unused = unusedExports(modules).map(issue => `${issue.path} ${issue.detail.split(" ")[2].replace(";", "")}`);
+    assert.deepEqual(unused.sort(), ["src/domain/a.ts kept", "src/domain/c.ts default"]);
+  });
+});
+
+const COPY = `
+function step(event, items, at) {
+  const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+  items[index]?.focus();
+}`;
+
+test("code copied between files is found even when its local names change", () => {
+  const renamed = COPY.replaceAll("items", "buttons").replaceAll("at", "current").replace("step", "move");
+  assert.equal(duplicatePairs([{ path: "src/presentation/a.ts", source: COPY }, { path: "src/presentation/b.ts", source: renamed }]).length, 1);
+  const otherMember = COPY.replaceAll(".length", ".size");
+  assert.equal(duplicatePairs([{ path: "src/presentation/a.ts", source: COPY }, { path: "src/presentation/b.ts", source: otherMember }]).length, 0);
+  assert.equal(duplicatePairs([{ path: "src/presentation/a.ts", source: COPY + COPY }]).length, 0);
+});
+
+test("the duplicate baseline only accepts listed pairs and must drop pairs that were shared", () => {
+  withSourceFixture("", root => {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts/architecture-baseline.json"), JSON.stringify({ duplicates: ["src/presentation/a.ts <-> src/presentation/b.ts", "src/presentation/x.ts <-> src/presentation/y.ts"] }));
+    const files = ["a", "b", "c"].map(name => ({ path: `src/presentation/${name}.ts`, source: COPY }));
+    const issues = duplicationIssues(root, files).map(issue => issue.detail);
+    // Each copy is compared with the first one, so c is reported against a.
+    assert.equal(issues.length, 2);
+    assert.ok(issues.some(detail => detail.startsWith("same code as src/presentation/a.ts")));
+    assert.ok(issues.some(detail => detail.startsWith("src/presentation/x.ts <-> src/presentation/y.ts is no longer")));
   });
 });

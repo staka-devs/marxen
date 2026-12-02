@@ -1,4 +1,4 @@
-import { sameLocation, sameRoot } from "../../domain/document-location";
+import { sameRoot } from "../../domain/document-location";
 // Document view helpers for the shell (application).
 //
 // Pure adapters between wire snapshots and the shell's open-document view.
@@ -79,31 +79,4 @@ export function matchToHit(match: SearchMatch): SearchHitItem {
     previewRange: match.previewRange,
     contentToken: match.contentToken,
   };
-}
-
-/**
- * Check whether two prompt context lists describe the exact same scope.
- *
- * Compares IDs, revisions, full text, and every range so staging reuses the
- * copy only on exact match and re-registers otherwise.
- */
-export function contextsEqual(
-  left: Array<{ location?: DocumentLocation; documentId: string; revision: number; text: string; ranges: Array<{ start: number; end: number }> }>,
-  right: Array<{ location?: DocumentLocation; documentId: string; revision: number; text: string; ranges: Array<{ start: number; end: number }> }>,
-): boolean {
-  if (left.length !== right.length) return false;
-  return left.every((context, index) => {
-    const other = right[index];
-    return (
-      sameLocation(context.location, other.location) &&
-      context.documentId === other.documentId &&
-      context.revision === other.revision &&
-      context.text === other.text &&
-      context.ranges.length === other.ranges.length &&
-      context.ranges.every((range, rangeIndex) => {
-        const o = other.ranges[rangeIndex];
-        return range.start === o.start && range.end === o.end;
-      })
-    );
-  });
 }

@@ -27,7 +27,7 @@ import type {
 } from "../contracts/ai-contracts";
 import type { AiGateway } from "../application/ports";
 
-export interface InlineChatProps {
+interface InlineChatProps {
   documentId: string;
   /** Visible filename for the target document (no internal ids in product text). */
   documentLabel: string;
