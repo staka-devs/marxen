@@ -53,9 +53,21 @@ fn cell(value: ValueRef<'_>) -> String {
     }
 }
 
-/// Declared-type markers of columns the store fills in: creation time, then last edit time.
+/// Declared-type markers of columns the store fills in: creation and last edit
+/// time, who created and last edited the row, and an ID counting up from 1.
 const CREATED: &str = "CREATED_TIME";
 const EDITED: &str = "EDITED_TIME";
+const CREATED_BY: &str = "CREATED_BY";
+const EDITED_BY: &str = "EDITED_BY";
+const UNIQUE_ID: &str = "UNIQUE_ID";
+const FILLED: [&str; 5] = [CREATED, EDITED, CREATED_BY, EDITED_BY, UNIQUE_ID];
+
+/// The signed-in user's name, as the operating system knows it.
+fn user_name() -> String {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default()
+}
 
 /// Columns from `table_info`; primary keys and time stamps are not edited in place.
 fn columns(connection: &Connection, quoted: &str) -> Result<Vec<DatabaseColumn>, WorkspaceError> {
@@ -65,7 +77,7 @@ fn columns(connection: &Connection, quoted: &str) -> Result<Vec<DatabaseColumn>,
     let columns = info
         .query_map([], |row| {
             let kind = row.get::<_, String>(2)?;
-            let stamp = [CREATED, EDITED]
+            let stamp = FILLED
                 .iter()
                 .any(|marker| kind.to_ascii_uppercase().contains(marker));
             Ok(DatabaseColumn {
@@ -80,7 +92,8 @@ fn columns(connection: &Connection, quoted: &str) -> Result<Vec<DatabaseColumn>,
     Ok(columns)
 }
 
-/// Write the local time into one row's columns whose declared type has one of `markers`.
+/// Fill one row's columns whose declared type has one of `markers`: the local
+/// time, the user's name, or the next ID.
 fn stamp(
     connection: &Connection,
     quoted: &str,
@@ -88,20 +101,29 @@ fn stamp(
     markers: &[&str],
 ) -> Result<(), WorkspaceError> {
     for column in columns(connection, quoted)? {
-        if markers
-            .iter()
-            .any(|marker| column.kind.to_ascii_uppercase().contains(marker))
-        {
-            connection
-                .execute(
-                    &format!(
-                        "UPDATE {quoted} SET {} = strftime('%Y-%m-%d %H:%M', 'now', 'localtime') WHERE rowid = ?1",
-                        sqlite_identifier(&column.name)?
-                    ),
-                    [rowid],
-                )
-                .map_err(io)?;
+        let declared = column.kind.to_ascii_uppercase();
+        let Some(marker) = markers.iter().find(|marker| declared.contains(*marker)) else {
+            continue;
+        };
+        let target = sqlite_identifier(&column.name)?;
+        let update =
+            |value: &str| format!("UPDATE {quoted} SET {target} = {value} WHERE rowid = ?1");
+        match *marker {
+            CREATED_BY | EDITED_BY => {
+                connection.execute(&update("?2"), rusqlite::params![rowid, user_name()])
+            }
+            UNIQUE_ID => connection.execute(
+                &update(&format!(
+                    "(SELECT COALESCE(MAX({target}), 0) + 1 FROM {quoted})"
+                )),
+                [rowid],
+            ),
+            _ => connection.execute(
+                &update("strftime('%Y-%m-%d %H:%M', 'now', 'localtime')"),
+                [rowid],
+            ),
         }
+        .map_err(io)?;
     }
     Ok(())
 }
@@ -202,7 +224,7 @@ impl TableStore for SqliteTables {
                     &connection,
                     &quoted,
                     connection.last_insert_rowid(),
-                    &[CREATED, EDITED],
+                    &FILLED,
                 );
             }
             DatabaseEdit::SetCell { id, column, value } => {
@@ -217,7 +239,7 @@ impl TableStore for SqliteTables {
                     .map_err(io)?;
                 return match changed {
                     0 => Ok(()),
-                    _ => stamp(&connection, &quoted, rowid(id)?, &[EDITED]),
+                    _ => stamp(&connection, &quoted, rowid(id)?, &[EDITED, EDITED_BY]),
                 };
             }
             // SQLite cannot change a declared type in place: copy into a new column, then swap names.
@@ -367,7 +389,7 @@ mod tests {
         let file = dir.path().join("db.sqlite");
         let store = SqliteTables;
         let schema =
-            "CREATE TABLE t (名前 TEXT, 数 TEXT, 作成 TEXT_CREATED_TIME, 更新 TEXT_EDITED_TIME)";
+            "CREATE TABLE t (名前 TEXT, 数 TEXT, 作成 TEXT_CREATED_TIME, 更新 TEXT_EDITED_TIME, 番号 UNIQUE_ID, 作成者 TEXT_CREATED_BY)";
         store.read(&file, "t", Some(schema), 10).unwrap();
         store.edit(&file, "t", None, &DatabaseEdit::AddRow).unwrap();
         let table = store.read(&file, "t", None, 10).unwrap();
@@ -375,6 +397,14 @@ mod tests {
         assert_eq!(created.len(), "2026-12-03 10:00".len());
         assert_eq!(table.rows[0].cells["更新"], created);
         assert!(!table.columns[2].editable && !table.columns[3].editable);
+        assert!(!table.columns[4].editable && !table.columns[5].editable);
+        assert_eq!(table.rows[0].cells["番号"], "1");
+        assert_eq!(table.rows[0].cells["作成者"], user_name());
+        store.edit(&file, "t", None, &DatabaseEdit::AddRow).unwrap();
+        assert_eq!(
+            store.read(&file, "t", None, 10).unwrap().rows[1].cells["番号"],
+            "2"
+        );
         store
             .edit(
                 &file,
@@ -414,7 +444,7 @@ mod tests {
                 },
             )
             .is_err());
-        assert_eq!(store.read(&file, "t", None, 10).unwrap().rows.len(), 1);
+        assert_eq!(store.read(&file, "t", None, 10).unwrap().rows.len(), 2);
     }
 
     #[test]

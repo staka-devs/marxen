@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseTable } from "../contracts/contracts";
-import { COMPUTED_ERROR, computedTable, parseRollupLine, relationSource, rowTitle } from "./database-columns";
+import { COMPUTED_ERROR, backLinks, computedTable, parseRelationLine, parseRollupLine, relationSource, rowTitle } from "./database-columns";
 
 const tasks: DatabaseTable = {
   columns: [{ name: "名前", editable: true, kind: "TEXT" }, { name: "担当", editable: true, kind: "TEXT" }, { name: "数", editable: true, kind: "NUMERIC" }],
@@ -43,9 +43,24 @@ describe("computed columns", () => {
     expect(table.rows[0].cells.名前).toBe("設計");
   });
 
+  it("keeps a two-way relation in step and reads its back column", () => {
+    expect(parseRelationLine("担当 -> people <- 作業")).toEqual({ column: "担当", target: "people", back: "作業" });
+    expect(parseRelationLine("担当 -> people")).toEqual({ column: "担当", target: "people" });
+    const linked: DatabaseTable = { ...people, rows: [{ id: "1", cells: { 名前: "佐藤", 作業: "設計, 実装" }, path: null }, { id: "2", cells: { 名前: "鈴木" }, path: null }] };
+    expect(backLinks(linked, "作業", "設計", ["佐藤"], ["鈴木"])).toEqual([{ id: "1", value: "実装" }, { id: "2", value: "設計" }]);
+    expect(backLinks(linked, "作業", "", ["佐藤"], [])).toEqual([]);
+  });
+
+  it("reads list properties as lists in formulas", () => {
+    const { table } = computedTable(tasks, { view: "table", relation: ["担当 -> people"], formula: ['人数 = prop("担当").length()', "番号 = id()"] }, new Map([["people", people]]), new Date());
+    expect(table.rows.map((row) => [row.cells.人数, row.cells.番号])).toEqual([["2", "1"], ["1", "2"]]);
+  });
+
   it("reads rollup lines and relation targets", () => {
     expect(parseRollupLine("合計 = 担当.見積 SUM")).toEqual({ name: "合計", relation: "担当", property: "見積", calculation: "sum" });
-    expect(parseRollupLine("合計 = 担当.見積 median")).toBeNull();
+    expect(parseRollupLine("合計 = 担当.見積 median")?.calculation).toBe("median");
+    expect(parseRollupLine("合計 = 担当.見積 percentchecked")?.calculation).toBe("percentChecked");
+    expect(parseRollupLine("合計 = 担当.見積 mode")).toBeNull();
     expect(relationSource({ kind: "sqlite", path: "a.db", table: "t", schema: "CREATE TABLE t (x)" }, "people")).toEqual({ kind: "sqlite", path: "a.db", table: "people", schema: null });
     expect(relationSource({ kind: "folder", path: "tasks" }, "../people")).toEqual({ kind: "folder", path: "../people" });
     expect(rowTitle(people, people.rows[0])).toBe("佐藤");

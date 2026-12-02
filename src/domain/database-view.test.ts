@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseTable } from "../contracts/contracts";
-import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, OPTION_COLORS, calculate, formatFilters, parseFilters, parsePairs, parseSort, renamedColumnOptions, replacedOption, timelineBars, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
+import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, OPTION_COLORS, calculate, formatFilters, parseFilters, parsePairs, parseSorts, formatSorts, renamedColumnOptions, replacedOption, timelineBars, shiftMonth, splitValues, titleColumn, visibleRows, aggregate } from "./database-view";
 
 describe("select properties", () => {
   const tagged: DatabaseTable = {
@@ -20,7 +20,7 @@ describe("select properties", () => {
 
   it("types select columns, lists their options and colors them stably", () => {
     expect(tagged.columns.map((column) => columnKind(column, tagged.rows))).toEqual(["text", "select", "multiSelect", "text", "url"]);
-    expect(columnKind({ name: "x", editable: true, kind: "STATUS" }, [])).toBe("select");
+    expect(columnKind({ name: "x", editable: true, kind: "STATUS" }, [])).toBe("status");
     expect(splitValues(" 仕事 , ,急ぎ ")).toEqual(["仕事", "急ぎ"]);
     expect(columnOptions(tagged, "タグ")).toEqual(["仕事", "急ぎ", "家"]);
     expect(optionColor("急ぎ")).toBe(optionColor("急ぎ"));
@@ -86,32 +86,42 @@ describe("database views", () => {
 
 describe("block option grammar", () => {
   it("reads filters and sorts once for every view", () => {
-    expect(parseFilters("状態 != 完了; 期限 <= 2027-01-01")).toEqual([{ column: "状態", op: "!=", value: "完了" }, { column: "期限", op: "<=", value: "2027-01-01" }]);
+    expect(parseFilters("状態 != 完了; 期限 <= 2027-01-01")).toEqual([{ column: "状態", op: "!=", value: "完了", group: 0 }, { column: "期限", op: "<=", value: "2027-01-01", group: 0 }]);
     expect(parseFilters("")).toEqual([]);
     expect(formatFilters(parseFilters("a = ; b ~ x"))).toBe("a =; b ~ x");
     expect(formatFilters([])).toBeNull();
-    expect(parseSort("期限 DESC")).toEqual({ column: "期限", descending: true });
-    expect(parseSort("期限")).toEqual({ column: "期限", descending: false });
+    expect(parseSorts("期限 DESC, 名前")).toEqual([{ column: "期限", descending: true }, { column: "名前", descending: false }]);
+    expect(formatSorts(parseSorts("期限 DESC, 名前"))).toBe("期限 desc, 名前");
+    expect(formatSorts([])).toBeNull();
+    expect(formatFilters(parseFilters("a = 1; b !~ x || c ^= y || d $= z"))).toBe("a = 1; b !~ x || c ^= y || d $= z");
+    expect(parseFilters("壊れ || c = 1").map(({ group }) => group)).toEqual([0]);
   });
 
   it("keeps rows that meet every filter condition", () => {
     const table: DatabaseTable = { columns: [{ name: "状態", editable: true, kind: "" }, { name: "数", editable: true, kind: "" }], rows: [{ id: "1", cells: { 状態: "完了", 数: "3" }, path: null }, { id: "2", cells: { 状態: "未着手", 数: "5" }, path: null }, { id: "3", cells: { 状態: "未着手", 数: "1" }, path: null }], truncated: false };
     expect(visibleRows(table, { filter: "状態 = 未着手; 数 >= 2" })).toEqual([1]);
+    expect(visibleRows(table, { filter: "状態 = 完了 || 数 < 2" })).toEqual([0, 2]);
+    expect(visibleRows(table, { filter: "状態 !~ 完 ; 状態 ^= 未 ; 状態 $= 手" })).toEqual([1, 2]);
+    expect(visibleRows(table, { sort: "状態 desc, 数" })).toEqual([2, 1, 0]);
   });
 
   it("keeps a renamed column's roles and leaves other columns alone", () => {
-    const options = { view: "table" as const, sort: "状態 desc", filter: "状態 = 完了; メモ ~ a", group: "状態", date: "期限", hide: ["状態", "メモ"], calc: "状態 = count", template: "状態 = 未着手", formula: ['表示 = prop("状態") + "!"'], relation: ["状態 -> 段階"], rollup: ["件数 = 状態.名前 count"] };
+    const options = { view: "table" as const, sort: "状態 desc, メモ", filter: "状態 = 完了; メモ ~ a", group: "状態", date: "期限", hide: ["状態", "メモ"], calc: "状態 = count", template: "状態 = 未着手", formula: ['表示 = prop("状態") + "!"'], relation: ["状態 -> 段階"], rollup: ["件数 = 状態.名前 count"] };
     expect(renamedColumnOptions(options, "状態", "進み")).toEqual({
-      sort: "進み desc", filter: "進み = 完了; メモ ~ a", group: "進み", hide: "進み, メモ", calc: "進み = count", template: "進み = 未着手",
+      sort: "進み desc, メモ", filter: "進み = 完了; メモ ~ a", group: "進み", hide: "進み, メモ", calc: "進み = count", template: "進み = 未着手",
       formula: ['表示 = prop("進み") + "!"'], relation: ["進み -> 段階"], rollup: ["件数 = 進み.名前 count"],
     });
-    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ filter: "状態 = 完了; 備考 ~ a", hide: "状態, 備考" });
+    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ sort: "状態 desc, 備考", filter: "状態 = 完了; 備考 ~ a", hide: "状態, 備考" });
   });
 
   it("totals a column, renames options and colors them", () => {
     const table: DatabaseTable = { columns: [{ name: "数", editable: true, kind: "" }], rows: ["2", "", "4", "4"].map((value, index) => ({ id: String(index), cells: { 数: value }, path: null })), truncated: false };
     const rows = [0, 1, 2, 3];
     expect(["count", "filled", "empty", "unique", "sum", "average", "min", "max"].map((calc) => calculate(table, rows, "数", calc))).toEqual(["4", "3", "1", "2", "10", "3.33", "2", "4"]);
+    expect(["percentFilled", "percentEmpty", "median", "range"].map((calc) => calculate(table, rows, "数", calc))).toEqual(["75%", "25%", "4", "2"]);
+    expect(["checked", "unchecked", "percentChecked", "percentUnchecked"].map((calc) => aggregate(["true", "", "yes", "no"], calc))).toEqual(["2", "2", "50%", "50%"]);
+    expect(["earliest", "latest", "dateRange"].map((calc) => aggregate(["2026-12-05", "", "2026-12-01 09:00"], calc))).toEqual(["2026-12-01 09:00", "2026-12-05", "2026-12-01 09:00 → 2026-12-05"]);
+    expect(["TEXT_STATUS", "TEXT_PERSON", "TEXT_FILES", "TEXT_CREATED_BY", "TEXT_EDITED_BY", "UNIQUE_ID"].map((kind) => columnKind({ name: "x", editable: true, kind }, []))).toEqual(["status", "person", "files", "createdBy", "editedBy", "uniqueId"]);
     expect(replacedOption("a, b, c", "b", "c", true)).toBe("a, c");
     expect(replacedOption("b", "b", "", false)).toBe("");
     expect(replacedOption("x", "b", "y", false)).toBe("x");

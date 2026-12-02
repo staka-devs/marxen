@@ -399,4 +399,115 @@ describe("hydrateDatabases with Notion-style properties", () => {
     await vi.waitFor(() => expect(edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "状態", value: "未着手" }));
     expect(edit).toHaveBeenCalledTimes(2);
   });
+
+  /** Click the popover button whose text starts with `label`. */
+  const panelButton = (root: Element, label: string) => [...root.querySelectorAll<HTMLButtonElement>(".marxen-database-popover button")].find((item) => item.textContent?.startsWith(label))!.click();
+  /** Pick a value in a select and announce the change. */
+  const choose = (element: HTMLSelectElement, value: string) => {
+    element.value = value;
+    element.dispatchEvent(new Event("change"));
+  };
+
+  it("filters by any of several condition groups, sorts by several columns and groups the table", async () => {
+    const root = mount("sqlite: a.db");
+    const save = vi.fn();
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(items), edit: vi.fn().mockResolvedValue(items) }, undefined, undefined, save);
+    toolbar(root, "絞り込み");
+    root.querySelector<HTMLInputElement>(".marxen-database-condition input")!.value = "買い物";
+    panelButton(root, "+ 「または」");
+    const second = root.querySelectorAll(".marxen-database-condition")[1];
+    second.querySelector<HTMLInputElement>("input")!.value = "掃除";
+    press(second.querySelector("input")!, "Enter");
+    expect(save).toHaveBeenLastCalledWith({ filter: "名前 = 買い物 || 名前 = 掃除" });
+    expect(root.querySelectorAll("tbody tr").length).toBe(2);
+
+    toolbar(root, "並べ替え");
+    panelButton(root, "+ 並べ替えを追加");
+    const keys = root.querySelectorAll(".marxen-database-popover .marxen-database-condition");
+    keys[0].querySelectorAll("select")[0].value = "優先度";
+    keys[0].querySelectorAll("select")[1].value = "desc";
+    keys[1].querySelectorAll("select")[0].value = "名前";
+    panelButton(root, "適用");
+    expect(save).toHaveBeenLastCalledWith({ sort: "優先度 desc, 名前" });
+
+    choose(root.querySelector<HTMLSelectElement>('.marxen-database-toolbar select[aria-label="グループ"]')!, "優先度");
+    expect(save).toHaveBeenLastCalledWith({ group: "優先度" });
+    expect([...root.querySelectorAll(".marxen-database-group-heading")].map((heading) => heading.textContent)).toEqual(["高1", "未設定1"]);
+  });
+
+  it("shows number formats, duplicates rows and edits checked rows together", async () => {
+    /** Yen text as this machine formats it. */
+    const yen = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: "JPY" }).format(value);
+    const priced: DatabaseTable = { columns: [{ name: "名前", editable: true, kind: "TEXT" }, { name: "価格", editable: true, kind: "NUMERIC" }, { name: "進捗", editable: true, kind: "NUMERIC" }], rows: [{ id: "1", path: null, cells: { 名前: "a", 価格: "1200", 進捗: "40" } }, { id: "2", path: null, cells: { 名前: "b", 価格: "", 進捗: "" } }], truncated: false };
+    const root = mount("sqlite: a.db\nformat: 価格 = yen; 進捗 = bar\ncalc: 価格 = sum");
+    const edit = vi.fn().mockResolvedValue({ ...priced, rows: [...priced.rows, { id: "3", path: null, cells: {} }] });
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(priced), edit });
+    const price = root.querySelector<HTMLInputElement>('[data-place="grid"][data-row="1"][data-column="価格"]')!;
+    expect(price.value).toBe(yen(1200));
+    price.dispatchEvent(new Event("focus"));
+    expect(price.value).toBe("1200");
+    expect(root.querySelector<HTMLInputElement>('[data-place="grid"][data-row="1"][data-column="進捗"]')!.style.getPropertyValue("--marxen-share")).toBe("40%");
+    expect(root.querySelector(".marxen-database-calc-value")?.textContent).toBe(yen(1200));
+
+    root.querySelector<HTMLButtonElement>('tbody [aria-label="行を複製"]')!.click();
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "価格", value: "1200" }));
+    for (const index of [0, 1]) {
+      const pick = root.querySelectorAll<HTMLInputElement>(".marxen-database-pick")[index];
+      pick.checked = true;
+      pick.dispatchEvent(new Event("change"));
+    }
+    const bulk = root.querySelector(".marxen-database-bulk")!;
+    expect(bulk.textContent).toContain("2 行を選択中");
+    bulk.querySelector("select")!.value = "名前";
+    bulk.querySelector("input")!.value = "x";
+    [...bulk.querySelectorAll("button")].find((item) => item.textContent === "まとめて設定")!.click();
+    await vi.waitFor(() => expect(edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "setCell", id: "2", column: "名前", value: "x" }));
+    expect(edit).toHaveBeenCalledWith(expect.anything(), { kind: "setCell", id: "1", column: "名前", value: "x" });
+    expect(root.querySelector(".marxen-database-bulk")).toBeNull();
+  });
+
+  it("charts rows per group and copies and pastes CSV", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const root = mount("sqlite: a.db\nview: chart\ngroup: 優先度");
+    const edit = vi.fn().mockResolvedValue({ ...items, rows: [...items.rows, { id: "3", path: null, cells: {} }] });
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(items), edit });
+    expect([...root.querySelectorAll(".marxen-chart-row")].map((row) => row.textContent)).toEqual(["高1", "未設定1"]);
+    toolbar(root, "CSV");
+    panelButton(root, "表示中の行を CSV でコピー");
+    expect(writeText).toHaveBeenCalledWith('名前,優先度,タグ\r\n買い物,高,"家, 急ぎ"\r\n掃除,,');
+    root.querySelector<HTMLTextAreaElement>(".marxen-database-csv")!.value = "名前,不明,優先度\n洗剤,x,低";
+    panelButton(root, "CSV の行を追加");
+    await vi.waitFor(() => expect(edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "優先度", value: "低" }));
+    expect(edit).toHaveBeenCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "名前", value: "洗剤" });
+  });
+
+  it("adds a row from the form view without opening it", async () => {
+    const root = mount("sqlite: a.db\nview: form");
+    const edit = vi.fn().mockResolvedValue({ ...items, rows: [...items.rows, { id: "3", path: null, cells: {} }] });
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(items), edit });
+    root.querySelector<HTMLInputElement>('.marxen-database-form input[aria-label="名前"]')!.value = "洗濯";
+    root.querySelector<HTMLSelectElement>('.marxen-database-form select[aria-label="優先度"]')!.value = "高";
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "優先度", value: "高" }));
+    expect(edit).toHaveBeenCalledWith(expect.anything(), { kind: "setCell", id: "3", column: "名前", value: "洗濯" });
+    expect(root.querySelector(".marxen-database-popover")).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('.marxen-database-form input[aria-label="名前"]')!.value).toBe("");
+  });
+
+  it("keeps the other side of a two-way relation in step", async () => {
+    const people: DatabaseTable = { columns: [{ name: "名前", editable: true, kind: "TEXT" }], rows: [{ id: "1", path: null, cells: { 名前: "佐藤" } }], truncated: false };
+    const tasks: DatabaseTable = { columns: [{ name: "名前", editable: true, kind: "TEXT" }, { name: "担当", editable: true, kind: "TEXT_RELATION" }], rows: [{ id: "1", path: null, cells: { 名前: "設計", 担当: "" } }], truncated: false };
+    /** People rows for the relation target, tasks for the block itself. */
+    const rowsOf = async (source: DatabaseSource) => (source.kind === "sqlite" && source.table === "people" ? people : tasks);
+    const edit = vi.fn(rowsOf);
+    const root = mount("sqlite: a.db\ntable: tasks\nrelation: 担当 -> people <- 作業");
+    await hydrateDatabases(root, { query: vi.fn(rowsOf), edit });
+    root.querySelector<HTMLButtonElement>('.marxen-database-select-cell[data-column="担当"]')!.click();
+    [...root.querySelectorAll<HTMLButtonElement>(".marxen-option-item")].find((item) => item.textContent?.includes("佐藤"))!.click();
+    press(root.querySelector(".marxen-option-picker input")!, "Escape");
+    await vi.waitFor(() => expect(edit).toHaveBeenLastCalledWith(expect.objectContaining({ table: "tasks" }), { kind: "setCell", id: "1", column: "担当", value: "佐藤" }));
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining({ table: "people" }), { kind: "addColumn", name: "作業", columnType: "relation" });
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining({ table: "people" }), { kind: "setCell", id: "1", column: "作業", value: "設計" });
+  });
 });

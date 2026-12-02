@@ -10,17 +10,17 @@
 import type { DatabaseColumn, DatabaseRow, DatabaseSource, DatabaseTable } from "../contracts/contracts";
 import type { DatabaseOptions } from "./database-block";
 import { compileFormula, runFormula, type FormulaValue } from "./database-formula";
-import { aggregate, columnKind, isChecked, noteTitle, splitValues, titleColumn } from "./database-view";
+import { CALCULATIONS, MULTI_KINDS, aggregate, columnKind, isChecked, noteTitle, splitValues, titleColumn } from "./database-view";
 
 /** `name = expression` of one formula column. */
 interface FormulaColumn { name: string; expression: string }
-/** `column -> target` of one relation column. */
-interface RelationColumn { column: string; target: string }
+/** `column -> target [<- back]` of one relation column; `back` is the target's column that links back. */
+interface RelationColumn { column: string; target: string; back?: string }
 /** `name = relation.property calculation` of one rollup column. */
 interface RollupColumn { name: string; relation: string; property: string; calculation: string }
 
 /** How a rollup summarizes the related rows' property. */
-export const ROLLUPS = ["count", "show", "sum", "average", "min", "max"] as const;
+export const ROLLUPS = ["show", "showUnique", ...CALCULATIONS] as const;
 
 /** Text a computed cell shows when its formula or rollup fails. */
 export const COMPUTED_ERROR = "#ERROR";
@@ -32,17 +32,34 @@ export function parseFormulaLine(line: string): FormulaColumn | null {
   return at > 0 && name ? { name, expression: line.slice(at + 1).trim() } : null;
 }
 
-/** Read a `relation:` line; null without `->`. */
+/** Read a `relation:` line, `column -> target` with an optional `<- back`; null without `->`. */
 export function parseRelationLine(line: string): RelationColumn | null {
-  const match = /^\s*(.+?)\s*->\s*(.+?)\s*$/.exec(line);
-  return match ? { column: match[1], target: match[2] } : null;
+  const match = /^\s*(.+?)\s*->\s*(.+?)(?:\s*<-\s*(.+?))?\s*$/.exec(line);
+  if (!match) return null;
+  return match[3] ? { column: match[1], target: match[2], back: match[3] } : { column: match[1], target: match[2] };
+}
+
+/**
+ * Cells that keep a two-way relation in step: after `row` (titled `title`)
+ * changes its links from `before` to `after`, each target row that was linked
+ * or unlinked gets its `back` column with `title` added or removed.
+ */
+export function backLinks(target: DatabaseTable, back: string, title: string, before: readonly string[], after: readonly string[]): Array<{ id: string; value: string }> {
+  if (!title) return [];
+  return target.rows.flatMap((row) => {
+    const name = rowTitle(target, row);
+    const linked = after.includes(name);
+    if (linked === before.includes(name)) return [];
+    const others = splitValues(row.cells[back]).filter((value) => value !== title);
+    return [{ id: row.id, value: (linked ? [...others, title] : others).join(", ") }];
+  });
 }
 
 /** Read a `rollup:` line; null unless it names a relation, a property and a known calculation. */
 export function parseRollupLine(line: string): RollupColumn | null {
   const match = /^\s*(.+?)\s*=\s*(.+?)\.(.+?)\s+([A-Za-z]+)\s*$/.exec(line);
-  if (!match || !(ROLLUPS as readonly string[]).includes(match[4].toLowerCase())) return null;
-  return { name: match[1], relation: match[2], property: match[3], calculation: match[4].toLowerCase() };
+  const calculation = ROLLUPS.find((name) => name.toLowerCase() === match?.[4].toLowerCase());
+  return match && calculation ? { name: match[1], relation: match[2], property: match[3], calculation } : null;
 }
 
 /** The source a relation target names: a table in the same SQLite file, or a folder of notes. */
@@ -57,10 +74,12 @@ export function rowTitle(table: DatabaseTable, row: DatabaseRow): string {
   return (title && row.cells[title]) || "";
 }
 
-/** Typed value of a stored cell for formulas: numbers, checkboxes as booleans, empty as "". */
+
+/** Typed value of a stored cell for formulas: numbers, checkboxes as booleans, several values as a list, empty as "". */
 function typedValue(column: DatabaseColumn, rows: readonly DatabaseRow[], value: string): FormulaValue {
   const kind = columnKind(column, rows);
   if (kind === "checkbox") return isChecked(value);
+  if (MULTI_KINDS.includes(kind)) return splitValues(value);
   const computed = kind === "formula" || kind === "rollup";
   if (computed && /^(true|false)$/.test(value)) return value === "true";
   if ((kind === "number" || computed) && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
@@ -69,7 +88,9 @@ function typedValue(column: DatabaseColumn, rows: readonly DatabaseRow[], value:
 
 /** One rollup over the related rows' values: `show` lists them, the rest count or total like the table footer. */
 function rollupValue(values: readonly string[], calculation: string): string {
-  return calculation === "show" ? values.filter(Boolean).join(", ") : aggregate(values, calculation);
+  if (calculation === "show") return values.filter(Boolean).join(", ");
+  if (calculation === "showUnique") return [...new Set(values.filter(Boolean))].join(", ");
+  return aggregate(values, calculation);
 }
 
 /**
@@ -116,7 +137,7 @@ export function computedTable(table: DatabaseTable, options: DatabaseOptions, re
         const column = readable.find((item) => item.name === name);
         return column ? typedValue(column, rows, row.cells[name] ?? "") : undefined;
       };
-      const result = runFormula(compiled, read, now);
+      const result = runFormula(compiled, read, now, row.id);
       if ("error" in result && !errors.has(formula.name)) errors.set(formula.name, result.error);
       row.cells[formula.name] = "value" in result ? result.value : COMPUTED_ERROR;
     }

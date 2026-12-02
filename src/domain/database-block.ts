@@ -5,17 +5,21 @@
 //   sqlite: data/tasks.db    (a SQLite file inside the workspace)
 //   table: tasks             (SQLite table; default: the CREATE TABLE name, else `items`)
 //   folder: tasks            (or: Markdown notes; frontmatter keys are columns)
-//   view: board              (table | board | gallery | list | calendar | timeline)
-//   group: status            (board columns)
+//   view: board              (table | board | gallery | list | calendar | timeline | chart | form)
+//   group: status            (board columns; table, list and chart groups)
 //   date: due                (calendar day, timeline start)
 //   end: finish              (timeline end)
-//   sort: due desc           (column, optional asc/desc)
-//   filter: status != done; due < 2027-01-01   (every condition: = / != / ~ (contains) / > / < / >= / <=)
+//   sort: due desc, name     (columns in order, each optionally asc/desc)
+//   filter: status != done; due < 2027-01-01 || flag = 1
+//                            (`;` all of a group, `||` any group: = != ~ (contains) !~ ^= (starts) $= (ends) > < >= <=)
 //   calc: price = sum        (table footer: count, filled, empty, unique, sum, average, min, max)
 //   template: status = todo  (cells every new row starts with)
 //   colors: done = green     (select option colors)
+//   format: price = yen      (number: comma, percent, yen, dollar, euro, bar; date: full, short, relative)
+//   widths: name = 240       (column widths in pixels)
+//   chart: price sum         (chart bars: count rows, or a calculation of a column, per group)
 //   formula: total = prop("price") * prop("count")     (one line per formula column)
-//   relation: owner -> people                          (one line per relation column)
+//   relation: owner -> people <- tasks                 (one line per relation column; `<- name` also links back)
 //   rollup: hours = owner.estimate sum                 (one line per rollup column)
 //   CREATE TABLE tasks (...) (optional SQL after the keys: creates the table when missing)
 //
@@ -26,7 +30,7 @@ import type { Translator } from "../contracts/localization";
 import { japaneseTranslator } from "./localization";
 
 /** Ways one database block can be shown. */
-export const DATABASE_VIEWS = ["table", "board", "gallery", "list", "calendar", "timeline"] as const;
+export const DATABASE_VIEWS = ["table", "board", "gallery", "list", "calendar", "timeline", "chart", "form"] as const;
 /** One database view kind. */
 export type DatabaseViewKind = typeof DATABASE_VIEWS[number];
 
@@ -47,6 +51,12 @@ export interface DatabaseOptions {
   template?: string;
   /** Option colors `option = color; ...`. */
   colors?: string;
+  /** Display formats `column = format; ...`. */
+  format?: string;
+  /** Column widths `column = pixels; ...`. */
+  widths?: string;
+  /** Chart bars `column calculation`; empty counts rows. */
+  chart?: string;
   /** `name = expression` lines of formula columns. */
   formula?: string[];
   /** `column -> table or folder` lines of relation columns. */
@@ -60,7 +70,7 @@ const LIST_KEYS = ["formula", "relation", "rollup"] as const;
 /** One repeatable key. */
 type ListKey = typeof LIST_KEYS[number];
 /** Keys written as one line. */
-type LineKey = "view" | "sort" | "group" | "date" | "end" | "filter" | "hide" | "calc" | "template" | "colors";
+type LineKey = "view" | "sort" | "group" | "date" | "end" | "filter" | "hide" | "calc" | "template" | "colors" | "format" | "widths" | "chart";
 
 /** Parsed block: a source to query and how to show it, or a message for the error box. */
 type DatabaseBlock = { ok: true; source: DatabaseSource; options: DatabaseOptions } | { ok: false; message: string };
@@ -131,6 +141,9 @@ export function parseDatabaseBlock(text: string, t: Translator = japaneseTransla
     calc: fields.get("calc") || undefined,
     template: fields.get("template") || undefined,
     colors: fields.get("colors") || undefined,
+    format: fields.get("format") || undefined,
+    widths: fields.get("widths") || undefined,
+    chart: fields.get("chart") || undefined,
   };
   for (const key of LIST_KEYS) if (lists.has(key)) options[key] = lists.get(key);
   const folder = fields.get("folder");

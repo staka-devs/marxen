@@ -470,7 +470,30 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-md .marxen-timeline-bar:hover { background: color-mix(in srgb, var(--primary) 40%, transparent); }
 .marxen-md .marxen-board-card { cursor: pointer; }
 .marxen-md .marxen-board-lane .marxen-database-add-row { margin-top: 4px; border-radius: 4px; }
-.marxen-md td.marxen-database-actions { white-space: nowrap; width: 4.5rem; }
+.marxen-md td.marxen-database-actions { white-space: nowrap; width: 6.5rem; }
+.marxen-md .marxen-database-pick { margin: 0 4px; vertical-align: middle; }
+.marxen-md .marxen-database-filter-group { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
+.marxen-md .marxen-database-filter-group + .marxen-database-filter-group::before { content: attr(data-or); font-size: 0.75rem; color: var(--muted-foreground); }
+.marxen-md .marxen-database-group-conditions { display: flex; flex-direction: column; gap: 4px; }
+.marxen-md .marxen-database-bar { background-image: linear-gradient(90deg, color-mix(in srgb, var(--primary) 22%, transparent) var(--marxen-share), transparent var(--marxen-share)); }
+.marxen-md .marxen-database-table th { position: relative; }
+.marxen-md .marxen-database-resize { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
+.marxen-md .marxen-database-resize:hover { background: color-mix(in srgb, var(--primary) 40%, transparent); }
+.marxen-md .marxen-database-group-heading { display: flex; align-items: center; gap: 6px; padding: 6px 4px 2px; font-size: 0.85rem; font-weight: 600; }
+.marxen-md .marxen-database-group-count { font-weight: 400; color: var(--muted-foreground); }
+.marxen-md .marxen-database-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; padding: 6px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.marxen-md .marxen-database-bulk .marxen-database-input { width: auto; flex: 0 1 12rem; border: 1px solid var(--border); border-radius: 4px; }
+.marxen-md .marxen-chart { display: grid; grid-template-columns: minmax(6rem, max-content) 1fr auto; gap: 6px 10px; align-items: center; }
+.marxen-md .marxen-chart-row { display: contents; }
+.marxen-md .marxen-chart-label { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marxen-md .marxen-chart-track { height: 1.1rem; border-radius: 4px; background: var(--muted); overflow: hidden; }
+.marxen-md .marxen-chart-bar.marxen-option { display: block; height: 100%; max-width: none; margin: 0; padding: 0; border-radius: 4px; background: color-mix(in srgb, var(--option) 65%, transparent); }
+.marxen-md .marxen-chart-value { font-size: 0.85rem; font-variant-numeric: tabular-nums; text-align: right; }
+.marxen-md .marxen-database-form { display: flex; flex-direction: column; gap: 10px; max-width: 32rem; }
+.marxen-md .marxen-database-form-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.marxen-md .marxen-database-form-field .marxen-database-input { border: 1px solid var(--border); border-radius: 4px; }
+.marxen-md .marxen-database-form .marxen-database-primary { align-self: flex-start; }
+.marxen-md .marxen-database-csv { width: 100%; min-height: 6rem; border: 1px solid var(--border); border-radius: 4px; font-family: var(--font-mono, monospace); font-size: 0.8rem; }
 
 /* Vimium-style hints over every visible control. */
 .marxen-hints { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }

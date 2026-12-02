@@ -63,7 +63,7 @@ function schemaColumns(schema: string | null): Array<{ name: string; kind: strin
 }
 
 /** Declared SQLite type the native store gives each column kind. */
-const DECLARED: Record<string, string> = { text: "TEXT", number: "NUMERIC", date: "DATE", checkbox: "BOOLEAN", select: "TEXT_SELECT", multiSelect: "TEXT_MULTI_SELECT", url: "TEXT_URL", email: "TEXT_EMAIL", phone: "TEXT_PHONE", relation: "TEXT_RELATION" };
+const DECLARED: Record<string, string> = { text: "TEXT", number: "NUMERIC", date: "DATE", checkbox: "BOOLEAN", select: "TEXT_SELECT", multiSelect: "TEXT_MULTI_SELECT", url: "TEXT_URL", email: "TEXT_EMAIL", phone: "TEXT_PHONE", relation: "TEXT_RELATION", status: "TEXT_STATUS", person: "TEXT_PERSON", files: "TEXT_FILES", createdTime: "TEXT_CREATED_TIME", editedTime: "TEXT_EDITED_TIME", createdBy: "TEXT_CREATED_BY", editedBy: "TEXT_EDITED_BY", uniqueId: "UNIQUE_ID" };
 
 /**
  * In-memory stand-in for the native SQLite store, so browser tests can drive
