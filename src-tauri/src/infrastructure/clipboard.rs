@@ -21,8 +21,8 @@ impl crate::application::clipboard::Clipboard for NativeClipboard {
             .expect("clipboard initialized")
             .get_text()
             .map_err(|error| error.to_string())?;
-        if text.len() > 20 * 1024 * 1024 {
-            return Err("clipboard text exceeds 20 MiB".into());
+        if text.len() > crate::domain::clipboard_format::MAX_CLIPBOARD_BYTES {
+            return Err("貼り付ける内容は 256 MiB 以下にしてください。".into());
         }
         Ok(text)
     }
@@ -32,9 +32,9 @@ impl crate::application::clipboard::Clipboard for NativeClipboard {
             .len()
             .saturating_add(html.as_ref().map_or(0, String::len))
             .saturating_add(rtf.as_ref().map_or(0, String::len))
-            > 20 * 1024 * 1024
+            > crate::domain::clipboard_format::MAX_CLIPBOARD_BYTES
         {
-            return Err("コピーする内容は 20 MiB 以下にしてください。".into());
+            return Err("コピーする内容は 256 MiB 以下にしてください。".into());
         }
         let mut guard = self
             .0

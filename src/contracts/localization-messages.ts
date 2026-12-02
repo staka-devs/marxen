@@ -1023,7 +1023,19 @@ export const japaneseMessages = {
   "ボードにする列がありません。group: で列を指定してください。": "ボードにする列がありません。group: で列を指定してください。",
   "カレンダーにする日付の列がありません。date: で列を指定してください。": "カレンダーにする日付の列がありません。date: で列を指定してください。",
   "前の月": "前の月",
-  "次の月": "次の月"
+  "次の月": "次の月",
+  "大きなデータ（{{value0}} MB）をコピーしようとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "大きなデータ（{{value0}} MB）をコピーしようとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？",
+  "大きなデータ（{{value0}} MB）を切り取ろうとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "大きなデータ（{{value0}} MB）を切り取ろうとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？",
+  "クリップボードに大きなデータ（{{value0}} MB）があります。貼り付けると時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "クリップボードに大きなデータ（{{value0}} MB）があります。貼り付けると時間がかかったり、メモリを多く使ったりすることがあります。続けますか？",
+  "続ける": "続ける",
+  "数値": "数値",
+  "日付": "日付",
+  "並べ替え": "並べ替え",
+  "列の種類": "列の種類",
+  "列のメニュー": "列のメニュー",
+  "ボードの列": "ボードの列",
+  "カレンダーの日付": "カレンダーの日付",
+  "もう一度押すと削除します": "もう一度押すと削除します"
 } as const;
 
 /** Complete English catalog checked against every Japanese key. */
@@ -2051,7 +2063,19 @@ export const englishMessages = {
   "ボードにする列がありません。group: で列を指定してください。": "No column to group the board by. Name one with group:.",
   "カレンダーにする日付の列がありません。date: で列を指定してください。": "No date column for the calendar. Name one with date:.",
   "前の月": "Previous month",
-  "次の月": "Next month"
+  "次の月": "Next month",
+  "大きなデータ（{{value0}} MB）をコピーしようとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "You are about to copy a large amount of data ({{value0}} MB). This may take a while and use a lot of memory. Continue?",
+  "大きなデータ（{{value0}} MB）を切り取ろうとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "You are about to cut a large amount of data ({{value0}} MB). This may take a while and use a lot of memory. Continue?",
+  "クリップボードに大きなデータ（{{value0}} MB）があります。貼り付けると時間がかかったり、メモリを多く使ったりすることがあります。続けますか？": "The clipboard holds a large amount of data ({{value0}} MB). Pasting it may take a while and use a lot of memory. Continue?",
+  "続ける": "Continue",
+  "数値": "Number",
+  "日付": "Date",
+  "並べ替え": "Sort",
+  "列の種類": "Column type",
+  "列のメニュー": "Column menu",
+  "ボードの列": "Board column",
+  "カレンダーの日付": "Calendar date",
+  "もう一度押すと削除します": "Press again to delete"
 } satisfies Record<keyof typeof japaneseMessages, string>;
 
 /** Regional overlays reviewed per message; all other keys use standard Japanese. */

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange } from "./blocks";
+import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange, plainCodeLines } from "./blocks";
+
+describe("plainCodeLines", () => {
+  it("numbers only the rendered code lines of plain code blocks", () => {
+    expect(plainCodeLines("```ts\nconst a = 1;\nconst b = 2;\n```")).toEqual({ skip: 1, count: 2 });
+    expect(plainCodeLines("~~~~\nopen\n~~~")).toEqual({ skip: 1, count: 2 });
+    expect(plainCodeLines("````\nshort ``` stays code\n````")).toEqual({ skip: 1, count: 1 });
+    expect(plainCodeLines("```\nunclosed")).toEqual({ skip: 1, count: 1 });
+    expect(plainCodeLines("    indented\n    code")).toEqual({ skip: 0, count: 2 });
+    expect(plainCodeLines("```\n```")).toBeNull();
+    expect(plainCodeLines("```Mermaid\nflowchart LR\n```")).toBeNull();
+    expect(plainCodeLines("```math\nx^2\n```")).toBeNull();
+  });
+});
 
 describe("computeLiveBlocks", () => {
   it("maps blocks to exact UTF-16 offsets starting at zero", () => {

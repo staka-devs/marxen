@@ -352,6 +352,8 @@ export interface DialogGateway {
   pickPackDestination?(title: string, defaultName: string): Promise<string | null>;
   /** Native save dialog for an exported PDF; null when cancelled. */
   pickPdfDestination?(title: string, defaultName: string): Promise<string | null>;
+  /** Native warning with continue/cancel buttons; true only when the user continues. */
+  confirm?(message: string, okLabel: string, cancelLabel: string): Promise<boolean>;
 }
 
 /** Native file-drop subscription. */
@@ -362,8 +364,10 @@ export interface DropGateway {
 
 /** Clipboard gateway owned by Rust after async formatting. */
 export interface ClipboardGateway {
-  /** Copy a yank through Rust without browser activation permission. */
-  copyYank(copy: YankCopy, documentId: string): Promise<void>;
+  /** Copy a yank through Rust unless `allow` declines its byte size; false when declined. */
+  copyYank(copy: YankCopy, documentId: string, allow?: (bytes: number) => Promise<boolean>): Promise<boolean>;
+  /** UTF-8 size of the native clipboard text, read before a paste. */
+  textBytes(): Promise<number>;
 }
 
 /** Finished chat conversations kept across restarts (Issue #128). */

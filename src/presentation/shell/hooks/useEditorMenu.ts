@@ -49,7 +49,7 @@ export function useEditorMenu({ session, desktop, notify }: Args) {
     if (!cursor || !session.registry) return;
     const generation = session.bumpSelectionGen(cursor.documentId);
     try {
-      session.mergeSnapshot(await session.registry.editorAction(cursor, action));
+      if (await session.confirmEditorAction(cursor, action)) session.mergeSnapshot(await session.registry.editorAction(cursor, action));
       await session.refreshModeCursor(cursor.documentId, generation);
     } catch (cause) { if (cause instanceof StaleResync) session.sayStale(cause.snapshot); else notify(localizedFailure(cause, workspaceErrorText), "error"); await session.refreshModeCursor(cursor.documentId, generation); }
     finally { dismiss(false); restore?.(); }

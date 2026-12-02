@@ -76,6 +76,21 @@ pub fn open_isolation(root: &Path) -> Result<IsolationManager, WorkspaceError> {
         Arc::new(infrastructure::storage::SystemClock),
     )
 }
+/// Serve `root` as a read-only MCP knowledge base over stdin/stdout until the client disconnects.
+pub fn run_mcp(root: &std::path::Path) -> Result<(), String> {
+    let knowledge = application::knowledge::KnowledgeBase::open(
+        root,
+        Arc::new(infrastructure::storage::NativeStorage),
+        Arc::new(infrastructure::sqlite_tables::SqliteTables),
+    )
+    .map_err(|error| format!("{}: {error}", root.display()))?;
+    presentation::mcp::serve(
+        &knowledge,
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+    )
+    .map_err(|error| error.to_string())
+}
 #[cfg(feature = "desktop")]
 /// Compose native adapters, desktop state, events and Tauri command handlers before starting the app.
 pub fn run() {
@@ -167,6 +182,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             presentation::runtime::get_runtime_status,
             presentation::clipboard::write_clipboard,
+            presentation::clipboard::clipboard_text_bytes,
             presentation::document::open_document,
             presentation::document::fetch_snapshot,
             presentation::document::apply_gui_edits,

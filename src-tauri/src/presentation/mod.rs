@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod document;
 #[cfg(feature = "desktop")]
 pub mod isolation;
+pub mod mcp;
 #[cfg(feature = "desktop")]
 pub mod runtime;
 #[cfg(feature = "desktop")]

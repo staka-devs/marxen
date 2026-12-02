@@ -59,6 +59,11 @@ it("encodes image bytes once and loads them through the workspace loader", async
     if (command === "load_relative_image") return { mime: "image/png", bytes: [72, 105] };
     return undefined;
   });
-  await copyYankToClipboard({ format: "text", text: "plain" }, "doc_01");
+  /** Decline the formatted yank like a cancelled native confirmation. */
+  const declined = vi.fn(async () => false);
+  await expect(copyYankToClipboard({ format: "markdown", text: "日本" }, "doc_01", declined)).resolves.toBe(false);
+  expect(declined).toHaveBeenCalledExactlyOnceWith(6);
+  expect(invoke).not.toHaveBeenCalledWith("write_clipboard", expect.anything());
+  await expect(copyYankToClipboard({ format: "text", text: "plain" }, "doc_01")).resolves.toBe(true);
   expect(invoke).toHaveBeenCalledWith("write_clipboard", expect.objectContaining({ text: expect.any(String) }));
 });

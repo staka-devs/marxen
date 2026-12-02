@@ -1268,7 +1268,10 @@ fn folder_database_reads_and_edits_note_properties() {
         .database_edit(
             &id,
             &source,
-            &DatabaseEdit::AddColumn { name: "due".into() },
+            &DatabaseEdit::AddColumn {
+                name: "due".into(),
+                column_type: "date".into(),
+            },
             &tables,
         )
         .unwrap();

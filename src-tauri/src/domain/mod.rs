@@ -8,6 +8,7 @@ pub mod coordinates;
 pub mod database;
 pub mod git;
 pub mod isolation;
+pub mod knowledge;
 pub mod provider_accounts;
 pub mod search;
 pub mod storage;

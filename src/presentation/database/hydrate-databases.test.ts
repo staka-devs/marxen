@@ -110,3 +110,84 @@ describe("hydrateDatabases", () => {
     expect(root.querySelector("[role=alert]")?.textContent).toContain("NotFound");
   });
 });
+
+describe("hydrateDatabases editing without the block source", () => {
+  const tasks: DatabaseTable = {
+    columns: [{ name: "名前", editable: true, kind: "TEXT" }, { name: "状態", editable: true, kind: "TEXT" }],
+    rows: [{ id: "1", path: null, cells: { 名前: "買い物", 状態: "todo" } }, { id: "2", path: null, cells: { 名前: "掃除", 状態: "" } }],
+    truncated: false,
+  };
+
+  it("names the table, moves between cells like a spreadsheet and adds rows from the grid", async () => {
+    const root = mount("sqlite: a.db\ntable: タスク");
+    root.querySelector(".marxen-special")!.prepend(Object.assign(document.createElement("p"), { className: "marxen-special-title", textContent: "データベース" }));
+    const added = { ...tasks, rows: [...tasks.rows, { id: "3", path: null, cells: {} }] };
+    const viewer = { query: vi.fn().mockResolvedValue(tasks), edit: vi.fn().mockResolvedValue(added) };
+    await hydrateDatabases(root, viewer);
+    expect(root.querySelector(".marxen-special-title")?.textContent).toBe("タスク");
+    const cells = [...root.querySelectorAll<HTMLInputElement>("table input[data-row]")];
+    cells[0].focus();
+    cells[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(cells[1]);
+    cells[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(cells[3]);
+    cells[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(cells[2]);
+
+    root.querySelector<HTMLButtonElement>(".marxen-database-add-row")!.click();
+    await vi.waitFor(() => expect(document.activeElement).toMatchObject({ dataset: { row: "3", column: "名前" } }));
+    expect(viewer.edit).toHaveBeenCalledWith(expect.anything(), { kind: "addRow" });
+  });
+
+  it("saves tabs, sorting and the board column into the block instead of asking for code", async () => {
+    const root = mount("sqlite: a.db");
+    const save = vi.fn();
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(tasks), edit: vi.fn() }, undefined, undefined, save);
+    /** Read the header buttons as currently drawn. */
+    const header = () => [...root.querySelectorAll<HTMLButtonElement>(".marxen-database-column")];
+    header()[0].click();
+    expect(save).toHaveBeenLastCalledWith({ sort: "名前" });
+    header()[0].click();
+    expect(save).toHaveBeenLastCalledWith({ sort: "名前 desc" });
+    expect([...root.querySelectorAll<HTMLInputElement>('input[data-column="名前"]')].map((input) => input.value)).toEqual(["買い物", "掃除"]);
+    header()[0].click();
+    expect(save).toHaveBeenLastCalledWith({ sort: null });
+    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "ボード")!.click();
+    expect(save).toHaveBeenLastCalledWith({ view: "board" });
+    const group = root.querySelector<HTMLSelectElement>(".marxen-database-select")!;
+    group.value = "名前";
+    group.dispatchEvent(new Event("change"));
+    expect(save).toHaveBeenLastCalledWith({ group: "名前" });
+    expect(root.querySelectorAll(".marxen-board-lane")).toHaveLength(2);
+  });
+
+  it("adds typed columns, renames them with their view settings and deletes only on a second press", async () => {
+    const root = mount("sqlite: a.db\nview: board\ngroup: 状態");
+    const save = vi.fn();
+    const viewer = { query: vi.fn().mockResolvedValue(tasks), edit: vi.fn().mockResolvedValue(tasks) };
+    await hydrateDatabases(root, viewer, undefined, undefined, save);
+    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "表")!.click();
+
+    root.querySelector<HTMLButtonElement>("th.marxen-database-actions button")!.click();
+    const form = root.querySelector(".marxen-database-popover")!;
+    form.querySelector("input")!.value = "期限";
+    form.querySelector("select")!.value = "date";
+    form.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(viewer.edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "addColumn", name: "期限", columnType: "date" });
+    await vi.waitFor(() => expect(root.querySelector(".marxen-database-popover")).toBeNull());
+
+    root.querySelectorAll<HTMLButtonElement>(".marxen-database-more")[1].click();
+    const menu = root.querySelector(".marxen-database-popover")!;
+    menu.querySelector("input")!.value = "段階";
+    menu.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(viewer.edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "renameColumn", column: "状態", name: "段階" });
+    await vi.waitFor(() => expect(save).toHaveBeenLastCalledWith({ group: "段階" }));
+
+    root.querySelectorAll<HTMLButtonElement>(".marxen-database-more")[0].click();
+    const remove = root.querySelector<HTMLButtonElement>(".marxen-database-danger")!;
+    remove.click();
+    expect(viewer.edit).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "deleteColumn" }));
+    remove.click();
+    expect(viewer.edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "deleteColumn", column: "名前" });
+  });
+});

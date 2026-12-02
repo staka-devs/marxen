@@ -283,8 +283,20 @@ pub enum DatabaseEdit {
         column: String,
         value: String,
     },
+    /// `column_type` is the view's column kind (`text`, `number`, `date`, `checkbox`); note folders ignore it.
     AddColumn {
         name: String,
+        #[serde(rename = "columnType")]
+        column_type: String,
+    },
+    /// Rename a SQLite column; note folders refuse it.
+    RenameColumn {
+        column: String,
+        name: String,
+    },
+    /// Drop a SQLite column; note folders refuse it.
+    DeleteColumn {
+        column: String,
     },
 }
 

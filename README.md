@@ -52,6 +52,36 @@ let g:marxen_copy_html_key = '<F9>'
 
 GFM の表・task list・Alerts・脚注、highlight、数式、Mermaid、sanitized HTML、GeoJSON / TopoJSON、ASCII STL を描画します。描画ライブラリは同梱します。相対画像と画像貼付はワークスペースの資源として扱います。
 
+`.marxen` バンドルのデータベースは、表示した画面で操作します。ブロックの中のコード（SQL や `view:` などの行）を見たり書いたりする必要はありません。
+- 表では「+ 新規」で行を足します。Tab / Shift+Tab で左右のセルへ、Enter / Shift+Enter で上下の行へ移ります。Esc は入力を取り消します。
+- 見出しを押すと昇順 → 降順 → 解除の順に並べ替えます。見出し横の「⋯」で列の名前の変更と削除（もう一度押して確定）ができ、右端の「+」で種類（テキスト・数値・日付・チェック）を選んで列を足せます。
+- 選んだタブ・並べ替え・ボードやカレンダーに使う列は、ブロックに保存されます。
+
+## Claude などから参照する（MCP）
+
+Marxen の実行ファイルは、`mcp` と作業フォルダーを付けて起動すると、MCP サーバーとして動きます。Claude などの MCP クライアントから、ノートを個人のナレッジベースとして参照できます。
+- できるのは読み取りだけです。ノートの検索・一覧・読み込みと、データベースブロックの SQLite の行の読み取りの 4 つのツールがあります。
+- ファイルを作ったり書き換えたりはしません。フォルダーの外、リンク先、1 MiB を超えるファイルは読みません。
+
+Claude Desktop の `claude_desktop_config.json` の例（Windows で `%LOCALAPPDATA%\Marxen` にインストールした場合）:
+
+```json
+{
+  "mcpServers": {
+    "marxen": {
+      "command": "C:\\Users\\<ユーザー名>\\AppData\\Local\\Marxen\\marxen.exe",
+      "args": ["mcp", "C:\\Users\\<ユーザー名>\\Documents\\notes"]
+    }
+  }
+}
+```
+
+Claude Code では次のように登録します。macOS の実行ファイルは `/Applications/Marxen.app/Contents/MacOS/marxen` です。
+
+```powershell
+claude mcp add marxen -- "C:\Users\<ユーザー名>\AppData\Local\Marxen\marxen.exe" mcp "C:\Users\<ユーザー名>\Documents\notes"
+```
+
 ## AI 接続と変更の承認
 
 Agent チャットの接続設定で、Codex ACP (`codex-acp`)、OpenCode ACP (`opencode acp`)、GitHub Copilot ACP (`copilot --acp --stdio`)、Claude Codeアダプター (`claude-agent-acp`)、Devin ACP (`devin acp`)、任意コマンドを選べます。「API を追加」からOpenAI Chat Completions、OpenAI Responses、Anthropic Messagesの通信形式とエンドポイント・モデルを指定し、名前付き接続先として登録します。未登録のAPI形式はチャットの候補に表示しません。 旧形式のAPI設定は自動移行せず、「API を追加」から登録し直します。ACP adapter は利用者が導入します。Anthropic は利用者の明示設定で有効にします。API 資格情報は OS ストアに保存します。

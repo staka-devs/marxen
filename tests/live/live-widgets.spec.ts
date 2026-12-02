@@ -21,6 +21,59 @@ test("view settings preserve live selection and show mode-specific cursor", asyn
   expect(await page.evaluate(() => window.__harness.getEdits())).toEqual([[{ range: { start: 3, end: 3 }, text: "Z" }]]);
 });
 
+test("line numbers sit on rendered code lines, keep clear of the text and never overlap", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  await page.evaluate(() => window.__harness.setValue(["見出し", "", "```ts", "const a = 1;", "const b = 2;", "```", "", "```python", "print('x')", "```", "", "| a | b |", "| - | - |", "| 1 | 2 |", "", "末尾"].join("\n")));
+  const code = page.locator('.marxen-block-lines[data-layout="code"]');
+  await expect(code.first()).toHaveText("45");
+  await expect(code.nth(1)).toHaveText("9");
+  for (const fontSize of [12, 15, 22]) {
+    await page.evaluate((size) => window.__harness.setPreferences({ fontSize: size, lineHeight: 2 }), fontSize);
+    await expect.poll(() => page.evaluate(() => {
+      // Re-rendering after a settings change briefly removes the block; keep polling until it is back.
+      const pre = document.querySelector(".marxen-live-widget pre");
+      const column = document.querySelector('.marxen-block-lines[data-layout="code"]');
+      if (!pre || !column) return Infinity;
+      const lines = [...pre.querySelectorAll(".line")].map((line) => { const box = line.getBoundingClientRect(); return box.top + box.height / 2; });
+      const numbers = [...column.children].map((number) => { const box = number.getBoundingClientRect(); return box.top + box.height / 2; });
+      if (lines.length !== numbers.length) return Infinity;
+      return Math.max(...numbers.map((center, index) => Math.abs(center - lines[index])));
+    })).toBeLessThan(2);
+  }
+  const layout = await page.evaluate(() => {
+    const labels = [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")].flatMap((element) => element.querySelector(".marxen-block-lines") ? [...element.querySelector(".marxen-block-lines")!.children] : [element]).filter((element) => element.textContent).map((element) => {
+      const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect();
+    });
+    const sorted = labels.sort((a, b) => a.top - b.top);
+    return {
+      gap: document.querySelector(".cm-content")!.getBoundingClientRect().left - Math.max(...labels.map((box) => box.right)),
+      overlap: Math.max(...sorted.slice(1).map((box, index) => sorted[index].bottom - box.top)),
+    };
+  });
+  expect(layout.gap).toBeGreaterThanOrEqual(12);
+  expect(layout.overlap).toBeLessThanOrEqual(0);
+});
+
+test("a database is used through its own UI and never turns into its SQL", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  await page.evaluate(() => window.__harness.setValue(["# タスク", "", "```database", "CREATE TABLE タスク (名前 TEXT, 状態 TEXT)", "```", "", "末尾"].join("\n")));
+  const database = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await expect(database.locator(".marxen-special-title")).toHaveText("タスク");
+  await expect(database.locator("details.marxen-source")).toBeHidden();
+  await database.locator(".marxen-special-title").click();
+  await database.locator(".marxen-database-add-row").click();
+  await page.keyboard.type("買い物");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("todo");
+  await page.keyboard.press("Enter");
+  await expect(database.locator('input[data-column="状態"]')).toHaveValue("todo");
+  await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
+  await database.getByRole("tab", { name: "ボード" }).click();
+  await expect.poll(() => page.evaluate(() => window.__harness.getValue())).toContain("view: board\nCREATE TABLE");
+  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-board-lane')).toHaveCount(1);
+  await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
+});
+
 test("native focus keeps the caret even when the main thread stalls right after it", async ({ page }) => {
   await page.goto("/tests/live/harness/live.html");
   const content = page.locator(".cm-content");

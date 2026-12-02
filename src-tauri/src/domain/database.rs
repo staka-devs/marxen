@@ -117,6 +117,17 @@ pub fn set_frontmatter_property(
     Ok((close..close, format!("{line}{newline}")))
 }
 
+/// SQLite type declared for a view column kind; `columnKind` in the view maps it back.
+pub fn sqlite_column_type(kind: &str) -> Result<&'static str, WorkspaceError> {
+    match kind {
+        "text" => Ok("TEXT"),
+        "number" => Ok("NUMERIC"),
+        "date" => Ok("DATE"),
+        "checkbox" => Ok("BOOLEAN"),
+        _ => Err(WorkspaceError::InvalidPath),
+    }
+}
+
 /// Quote a SQLite identifier after refusing names that could not round-trip.
 pub fn sqlite_identifier(name: &str) -> Result<String, WorkspaceError> {
     Ok(format!("\"{}\"", validate_name(name)?))
@@ -138,6 +149,27 @@ fn leading_identifier(rest: &str) -> Option<(&str, &str)> {
     let inner = &rest[open.len_utf8()..];
     let end = inner.find(close)?;
     Some((&inner[..end], &inner[end + close.len_utf8()..]))
+}
+
+/// Table a `CREATE TABLE [IF NOT EXISTS] name` statement defines, quoted or bare.
+pub fn created_table(sql: &str) -> Option<String> {
+    let words: Vec<&str> = sql.trim().splitn(3, char::is_whitespace).collect();
+    if words.len() != 3
+        || !words[0].eq_ignore_ascii_case("CREATE")
+        || !words[1].eq_ignore_ascii_case("TABLE")
+    {
+        return None;
+    }
+    let mut rest = words[2].trim_start();
+    if rest
+        .get(..13)
+        .is_some_and(|head| head.eq_ignore_ascii_case("IF NOT EXISTS"))
+    {
+        rest = rest[13..].trim_start();
+    }
+    leading_identifier(rest)
+        .map(|(name, _)| name.to_owned())
+        .filter(|name| !name.is_empty())
 }
 
 /// Accept one `CREATE TABLE` statement that creates exactly `table`, written in a database block.

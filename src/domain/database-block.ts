@@ -43,6 +43,30 @@ export function createdTable(sql: string): string | null {
   return match ? (match[1] ?? match[2] ?? match[3] ?? match[4]) : null;
 }
 
+/** View settings the database UI saves back into its block; null or "" removes the line. */
+export type DatabaseOptionUpdate = Partial<Record<"view" | "sort" | "group" | "date", string | null>>;
+
+/**
+ * Block text with `key: value` lines replaced, added or removed. Works on the
+ * fenced block (with ``` lines) or its body; new lines go before any SQL and
+ * the closing fence, and every other line stays as written.
+ */
+export function withDatabaseOptions(text: string, update: DatabaseOptionUpdate): string {
+  const lines = text.split("\n");
+  const fenced = /^\s*(`{3,}|~{3,})/.test(lines[0] ?? "");
+  const start = fenced ? 1 : 0;
+  let end = lines.findIndex((line, index) => index >= start && (CREATE_TABLE.test(line) || (fenced && index > 0 && /^\s*(`{3,}|~{3,})\s*$/.test(line))));
+  if (end < 0) end = lines.length;
+  for (const [key, value] of Object.entries(update)) {
+    const at = lines.findIndex((line, index) => index >= start && index < end && new RegExp(`^\\s*${key}\\s*:`, "i").test(line));
+    const line = value ? `${key}: ${value.replace(/[\r\n]+/g, " ")}` : null;
+    if (at >= 0 && line) lines[at] = line;
+    else if (at >= 0) { lines.splice(at, 1); end -= 1; }
+    else if (line) { lines.splice(end, 0, line); end += 1; }
+  }
+  return lines.join("\n");
+}
+
 /** Read the block's `key: value` lines and optional trailing SQL into a source and view options. */
 export function parseDatabaseBlock(text: string, t: Translator = japaneseTranslator): DatabaseBlock {
   const lines = text.split(/\r?\n/);
