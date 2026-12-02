@@ -1,7 +1,11 @@
 //! CF_HTML offsets are UTF-8 byte positions, independently padded to ten
 //! digits. A complete HTML context helps native document importers.
+/// Safety cap for one clipboard transfer; the GUI asks before anything above 20 MiB.
+pub const MAX_CLIPBOARD_BYTES: usize = 256 * 1024 * 1024;
+
 /// Wrap an HTML fragment in NUL-terminated Windows CF_HTML bytes.
 /// Header offsets count UTF-8 bytes and exclude the final NUL from `EndHTML`.
+#[cfg(any(all(feature = "desktop", windows), test))]
 pub(crate) fn windows_html(fragment: &str) -> Vec<u8> {
     const PREFIX: &str = "<html><head><meta charset=\"utf-8\"></head><body><!--StartFragment-->";
     const SUFFIX: &str = "<!--EndFragment--></body></html>";

@@ -15,7 +15,7 @@ import { visit } from "unist-util-visit";
 import type { YankCopy } from "../../contracts/contracts";
 import { renderMarkdownDocument } from "../../domain/render/pipeline";
 import { decodeImageSrc, isRelativeImageSrc } from "../../domain/image-sources";
-import { markdownToPlainText, bytesToDataUrl, type ClipboardPayload } from "../../domain/clipboard-text";
+import { markdownToPlainText, bytesToDataUrl, utf8Bytes, type ClipboardPayload } from "../../domain/clipboard-text";
 import { validateMathContent } from "../../domain/render/validate";
 import { htmlToRtf } from "./rtf";
 import { workspaceApi } from "../tauri/workspace-api";
@@ -87,13 +87,17 @@ export async function prepareClipboard(copy: YankCopy, resolveImage?: (path: str
  *
  * Resolves relative images via the document loader to data URLs, then writes
  * through `write_clipboard` without depending on browser key activation.
+ * `allow` sees the formatted byte size first; false skips the write.
  */
-export async function copyYankToClipboard(copy: YankCopy, documentId: string, t: Translator = japaneseTranslator): Promise<void> {
+export async function copyYankToClipboard(copy: YankCopy, documentId: string, allow?: (bytes: number) => Promise<boolean>, t: Translator = japaneseTranslator): Promise<boolean> {
   const payload = await prepareClipboard(copy, async (path) => {
     const data = await workspaceApi.loadImage(documentId, path);
     return bytesToDataUrl(data.mime, data.bytes);
   }, t);
+  const bytes = [payload.text, payload.html, payload.rtf].reduce((sum, part) => sum + (part ? utf8Bytes(part) : 0), 0);
+  if (allow && !(await allow(bytes))) return false;
   await invoke<void>("write_clipboard", payload as unknown as Record<string, unknown>);
+  return true;
 }
 
 
@@ -101,5 +105,7 @@ export async function copyYankToClipboard(copy: YankCopy, documentId: string, t:
 export const clipboardGateway: ClipboardGateway = {
   /** Copy a yank through Rust without browser activation permission. */
   copyYank: copyYankToClipboard,
+  /** Measure the native clipboard text through Rust. */
+  textBytes: () => invoke<number>("clipboard_text_bytes"),
 };
 

@@ -555,7 +555,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
   const vimCommand = useRef<(command: string) => void>(() => {});
   /** Forward native Vim commands to the current workbench owner. */
   const forwardVimCommand = useCallback((command: string) => vimCommand.current(command), []);
-  const session = useDocumentSession({ desktop, documentGateway, workspaceGateway, clipboardGateway, notify: setNotice, onVimCommand: forwardVimCommand });
+  const session = useDocumentSession({ desktop, documentGateway, workspaceGateway, clipboardGateway, dialogGateway, notify: setNotice, onVimCommand: forwardVimCommand });
   const editorMenu = useEditorMenu({ session, desktop, notify: setNotice });
   const [editorFocus, setEditorFocus] = useState<{ path: string; sequence: number } | null>(null);
   /** Open a file and request editor focus after React commits the active pane. */

@@ -25,6 +25,8 @@ function fixture(desktop = true) {
     /** Observe the post-action native mode/cursor refresh. */
     refreshModeCursor: vi.fn(async () => {}),
     sayStale: vi.fn(), echoCursor: vi.fn(), setSelections: vi.fn(),
+    /** Allow or decline a large clipboard action like the native confirmation. */
+    confirmEditorAction: vi.fn(async () => true),
     /** Observe queued document save dispatch. */
     handleSave: vi.fn(async () => {}),
     /** Observe native document reload dispatch. */
@@ -86,6 +88,12 @@ it("routes captured editor actions to native operations and rejects a moved revi
   expect(f.result.current.command("edit-copy")?.enabled).toBe(true);
   await act(async () => f.result.current.run("edit-copy"));
   expect(f.registry.editorAction).toHaveBeenCalledExactlyOnceWith(f.context.cursor, "copy");
+  vi.mocked(f.session.confirmEditorAction).mockResolvedValueOnce(false);
+  await act(async () => f.result.current.prepareEditor(f.origin));
+  await act(async () => f.result.current.run("edit-paste"));
+  expect(f.session.confirmEditorAction).toHaveBeenLastCalledWith(f.context.cursor, "paste");
+  expect(f.registry.editorAction).toHaveBeenCalledTimes(1);
+  expect(f.session.refreshModeCursor).toHaveBeenCalledTimes(2);
   await act(async () => f.result.current.prepareEditor(f.origin));
   f.doc.revision += 1;
   await act(async () => f.result.current.run("edit-cut"));

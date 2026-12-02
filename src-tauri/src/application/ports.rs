@@ -306,6 +306,13 @@ pub trait TableStore: Send + Sync {
         schema: Option<&str>,
         edit: &DatabaseEdit,
     ) -> Result<(), WorkspaceError>;
+    /// Read up to `limit` rows of an existing table, opening the file read-only: nothing is created or changed.
+    fn read_existing(
+        &self,
+        file: &Path,
+        table: &str,
+        limit: usize,
+    ) -> Result<DatabaseTable, WorkspaceError>;
 }
 
 /// External Markdown-to-PDF converter (pandoc), run outside every document lock.

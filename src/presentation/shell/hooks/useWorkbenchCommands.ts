@@ -168,7 +168,7 @@ export function useWorkbenchCommands(args: Args) {
           const next = await session.registry.selectAll(expected);
           session.setSelections((previous) => ({ ...previous, [next.documentId]: { anchor: next.anchor, head: next.head } }));
           session.echoCursor(next.documentId, next.anchor, next.head);
-        } else session.mergeSnapshot(await session.registry.editorAction(expected.cursor, id.slice(5) as EditorAction));
+        } else if (await session.confirmEditorAction(expected.cursor, id.slice(5) as EditorAction)) session.mergeSnapshot(await session.registry.editorAction(expected.cursor, id.slice(5) as EditorAction));
         await session.refreshModeCursor(expected.cursor.documentId, gen);
       } catch (cause) { if (cause instanceof StaleResync) session.sayStale(cause.snapshot); else notify(localizedFailure(cause, workspaceErrorText)); }
       finally { restoreEditor.current?.focus(); }

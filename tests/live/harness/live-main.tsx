@@ -87,7 +87,12 @@ function memoryDatabase(): DatabaseViewer {
       if (edit.kind === "addRow") table.rows.push({ id: String(nextId++), path: null, cells: {} });
       if (edit.kind === "deleteRow") table.rows = table.rows.filter((row) => row.id !== edit.id);
       if (edit.kind === "setCell") table.rows.find((row) => row.id === edit.id)!.cells[edit.column] = edit.value;
-      if (edit.kind === "addColumn") table.columns.push({ name: edit.name, editable: true, kind: "TEXT" });
+      if (edit.kind === "addColumn") table.columns.push({ name: edit.name, editable: true, kind: ({ text: "TEXT", number: "NUMERIC", date: "DATE", checkbox: "BOOLEAN", select: "TEXT_SELECT", multiSelect: "TEXT_MULTI_SELECT", url: "TEXT_URL", email: "TEXT_EMAIL", phone: "TEXT_PHONE" } as Record<string, string>)[edit.columnType] ?? "TEXT" });
+      if (edit.kind === "renameColumn") {
+        table.columns.find((column) => column.name === edit.column)!.name = edit.name;
+        for (const row of table.rows) { row.cells[edit.name] = row.cells[edit.column]; delete row.cells[edit.column]; }
+      }
+      if (edit.kind === "deleteColumn") table.columns = table.columns.filter((column) => column.name !== edit.column);
       return structuredClone(table);
     },
   };

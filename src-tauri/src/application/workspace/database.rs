@@ -193,7 +193,7 @@ impl Workspace {
             DatabaseEdit::SetCell { id, column, value } => {
                 self.set_note_property(member(id)?, column, value)
             }
-            DatabaseEdit::AddColumn { name } => {
+            DatabaseEdit::AddColumn { name, .. } => {
                 let name = validate_name(name)?;
                 for note in notes.iter().take(MAX_DATABASE_ROWS) {
                     let present = frontmatter_properties(&self.note_text(note)?)
@@ -226,6 +226,11 @@ impl Workspace {
                 self.storage
                     .atomic_write(&target, b"", None, Some(&self.root))?;
                 Ok(())
+            }
+            DatabaseEdit::RenameColumn { .. } | DatabaseEdit::DeleteColumn { .. } => {
+                Err(WorkspaceError::Io {
+                    detail: "note folder properties cannot be renamed or deleted here".into(),
+                })
             }
             DatabaseEdit::DeleteRow { id } => {
                 let note = member(id)?;

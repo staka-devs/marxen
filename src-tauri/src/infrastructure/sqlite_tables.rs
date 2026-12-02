@@ -2,8 +2,8 @@
 
 use crate::application::ports::TableStore;
 use crate::contracts::{DatabaseColumn, DatabaseEdit, DatabaseRow, DatabaseTable, WorkspaceError};
-use crate::domain::database::{create_table_statement, sqlite_identifier};
-use rusqlite::{types::ValueRef, Connection};
+use crate::domain::database::{create_table_statement, sqlite_column_type, sqlite_identifier};
+use rusqlite::{types::ValueRef, Connection, OpenFlags};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -53,8 +53,56 @@ fn cell(value: ValueRef<'_>) -> String {
     }
 }
 
+/// Read columns from `table_info` and up to `limit` rows keyed by `rowid`.
+fn rows(
+    connection: &Connection,
+    quoted: &str,
+    limit: usize,
+) -> Result<DatabaseTable, WorkspaceError> {
+    let mut info = connection
+        .prepare(&format!("PRAGMA table_info({quoted})"))
+        .map_err(io)?;
+    let columns = info
+        .query_map([], |row| {
+            Ok(DatabaseColumn {
+                name: row.get::<_, String>(1)?,
+                editable: row.get::<_, i64>(5)? == 0,
+                kind: row.get::<_, String>(2)?,
+            })
+        })
+        .map_err(io)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(io)?;
+    let mut select = connection
+        .prepare(&format!("SELECT rowid, * FROM {quoted} LIMIT ?1"))
+        .map_err(io)?;
+    let mut rows = Vec::new();
+    let mut cursor = select.query([limit as i64 + 1]).map_err(io)?;
+    while let Some(row) = cursor.next().map_err(io)? {
+        let mut cells = BTreeMap::new();
+        for (index, column) in columns.iter().enumerate() {
+            cells.insert(
+                column.name.clone(),
+                cell(row.get_ref(index + 1).map_err(io)?),
+            );
+        }
+        rows.push(DatabaseRow {
+            id: cell(row.get_ref(0).map_err(io)?),
+            cells,
+            path: None,
+        });
+    }
+    let truncated = rows.len() > limit;
+    rows.truncate(limit);
+    Ok(DatabaseTable {
+        columns,
+        rows,
+        truncated,
+    })
+}
+
 impl TableStore for SqliteTables {
-    /// Read columns from `table_info` and rows keyed by `rowid`.
+    /// Open (creating a missing table from the block schema) and read the rows.
     fn read(
         &self,
         file: &Path,
@@ -63,49 +111,36 @@ impl TableStore for SqliteTables {
         limit: usize,
     ) -> Result<DatabaseTable, WorkspaceError> {
         let (connection, quoted) = open(file, table, schema)?;
-        let mut info = connection
-            .prepare(&format!("PRAGMA table_info({quoted})"))
-            .map_err(io)?;
-        let columns = info
-            .query_map([], |row| {
-                Ok(DatabaseColumn {
-                    name: row.get::<_, String>(1)?,
-                    editable: row.get::<_, i64>(5)? == 0,
-                    kind: row.get::<_, String>(2)?,
-                })
-            })
-            .map_err(io)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(io)?;
-        let mut select = connection
-            .prepare(&format!("SELECT rowid, * FROM {quoted} LIMIT ?1"))
-            .map_err(io)?;
-        let mut rows = Vec::new();
-        let mut cursor = select.query([limit as i64 + 1]).map_err(io)?;
-        while let Some(row) = cursor.next().map_err(io)? {
-            let mut cells = BTreeMap::new();
-            for (index, column) in columns.iter().enumerate() {
-                cells.insert(
-                    column.name.clone(),
-                    cell(row.get_ref(index + 1).map_err(io)?),
-                );
-            }
-            rows.push(DatabaseRow {
-                id: cell(row.get_ref(0).map_err(io)?),
-                cells,
-                path: None,
-            });
-        }
-        let truncated = rows.len() > limit;
-        rows.truncate(limit);
-        Ok(DatabaseTable {
-            columns,
-            rows,
-            truncated,
-        })
+        rows(&connection, &quoted, limit)
     }
 
-    /// Insert, delete, update or add a TEXT column with bound values only.
+    /// Open the file read-only and refuse a missing file or table instead of creating it.
+    fn read_existing(
+        &self,
+        file: &Path,
+        table: &str,
+        limit: usize,
+    ) -> Result<DatabaseTable, WorkspaceError> {
+        let quoted = sqlite_identifier(table)?;
+        let connection = Connection::open_with_flags(
+            file,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|_| WorkspaceError::NotFound)?;
+        let exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                [table],
+                |row| row.get(0),
+            )
+            .map_err(io)?;
+        if !exists {
+            return Err(WorkspaceError::NotFound);
+        }
+        rows(&connection, &quoted, limit)
+    }
+
+    /// Insert, delete or update rows with bound values, and add, rename or drop columns by quoted name.
     fn edit(
         &self,
         file: &Path,
@@ -137,9 +172,19 @@ impl TableStore for SqliteTables {
                     rusqlite::params![value, rowid(id)?],
                 )
                 .map(|_| ()),
-            DatabaseEdit::AddColumn { name } => connection.execute_batch(&format!(
-                "ALTER TABLE {quoted} ADD COLUMN {} TEXT",
+            DatabaseEdit::AddColumn { name, column_type } => connection.execute_batch(&format!(
+                "ALTER TABLE {quoted} ADD COLUMN {} {}",
+                sqlite_identifier(name)?,
+                sqlite_column_type(column_type)?
+            )),
+            DatabaseEdit::RenameColumn { column, name } => connection.execute_batch(&format!(
+                "ALTER TABLE {quoted} RENAME COLUMN {} TO {}",
+                sqlite_identifier(column)?,
                 sqlite_identifier(name)?
+            )),
+            DatabaseEdit::DeleteColumn { column } => connection.execute_batch(&format!(
+                "ALTER TABLE {quoted} DROP COLUMN {}",
+                sqlite_identifier(column)?
             )),
         }
         .map_err(io)
@@ -169,6 +214,7 @@ mod tests {
                 None,
                 &DatabaseEdit::AddColumn {
                     name: "状態".into(),
+                    column_type: "text".into(),
                 },
             )
             .unwrap();
@@ -186,6 +232,36 @@ mod tests {
             .unwrap();
         let table = store.read(&file, "タスク", None, 10).unwrap();
         assert_eq!(table.rows[0].cells["状態"], "完了");
+        for edit in [
+            DatabaseEdit::AddColumn {
+                name: "期限".into(),
+                column_type: "date".into(),
+            },
+            DatabaseEdit::RenameColumn {
+                column: "状態".into(),
+                name: "段階".into(),
+            },
+            DatabaseEdit::DeleteColumn {
+                column: "期限".into(),
+            },
+        ] {
+            store.edit(&file, "タスク", None, &edit).unwrap();
+        }
+        let table = store.read(&file, "タスク", None, 10).unwrap();
+        let names: Vec<_> = table.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["id", "title", "段階"]);
+        assert_eq!(table.rows[0].cells["段階"], "完了");
+        assert!(store
+            .edit(
+                &file,
+                "タスク",
+                None,
+                &DatabaseEdit::AddColumn {
+                    name: "x".into(),
+                    column_type: "blob); DROP TABLE x; --".into(),
+                },
+            )
+            .is_err());
         assert!(store
             .edit(
                 &file,
@@ -239,5 +315,19 @@ mod tests {
             .read(&file, "別", Some("CREATE TABLE 別 (x); DROP TABLE 本"), 10)
             .is_err());
         assert_eq!(store.read(&file, "本", None, 10).unwrap().columns.len(), 3);
+        assert_eq!(
+            store.read_existing(&file, "本", 10).unwrap().columns.len(),
+            3
+        );
+        assert_eq!(
+            store.read_existing(&file, "無い表", 10),
+            Err(WorkspaceError::NotFound)
+        );
+        let missing = dir.path().join("missing.db");
+        assert_eq!(
+            store.read_existing(&missing, "本", 10),
+            Err(WorkspaceError::NotFound)
+        );
+        assert!(!missing.exists());
     }
 }

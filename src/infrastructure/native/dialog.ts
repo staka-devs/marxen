@@ -58,6 +58,13 @@ export async function pickPdfDestination(title: string, defaultName: string): Pr
   return (await save({ title, defaultPath: defaultName, filters: [{ name: "PDF", extensions: ["pdf"] }] })) ?? null;
 }
 
+/** Ask in a native warning dialog; false when cancelled or outside Tauri. */
+export async function confirmAction(message: string, okLabel: string, cancelLabel: string): Promise<boolean> {
+  if (!isDesktop()) return false;
+  const { confirm } = await import("@tauri-apps/plugin-dialog");
+  return confirm(message, { title: "Marxen", kind: "warning", okLabel, cancelLabel });
+}
+
 /** Dialog gateway adapter satisfying the application port with native pickers. */
 export const dialogGateway: DialogGateway = {
   /** Native folder picker; null when cancelled or unavailable. */
@@ -70,4 +77,6 @@ export const dialogGateway: DialogGateway = {
   pickPackDestination,
   /** Native PDF save dialog. */
   pickPdfDestination,
+  /** Native continue/cancel warning. */
+  confirm: confirmAction,
 };

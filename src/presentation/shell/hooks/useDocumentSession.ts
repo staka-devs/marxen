@@ -11,15 +11,15 @@ import { useI18n } from "../../i18n/I18nProvider";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorSelection, ExternalCursor } from "../../editor/CodeMirrorEditor";
-import type { DocumentSnapshot, TextEdit, YankCopy, RootScope, WorkspaceInfo, VimCommandLine, VimCompletion, QuickfixList, ExReport, SearchCount } from "../../../contracts/contracts";
+import type { CursorUpdate, DocumentSnapshot, TextEdit, YankCopy, RootScope, WorkspaceInfo, VimCommandLine, VimCompletion, QuickfixList, ExReport, SearchCount } from "../../../contracts/contracts";
 import { sameRoot } from "../../../domain/document-location";
 import { imageTabId, parseImageTabId } from "../../../domain/workspace-roots";
 import { SAMPLE_WORKSPACE } from "../../../domain/workspace-content";
 import { StaleResync, workspaceErrorText } from "../../../domain/document-errors";
 import { isImagePath, isMarkdownPath } from "../../../domain/workspace-files";
 import { applySnapshot, docFromOpen, type OpenDoc } from "../../../application/document/document-helpers";
-import { COPY_LABELS } from "../../../domain/clipboard-text";
-import type { ClipboardGateway, DocumentGateway, WorkspaceGateway } from "../../../application/ports";
+import { CLIPBOARD_CONFIRM_BYTES, COPY_LABELS, utf8Bytes } from "../../../domain/clipboard-text";
+import type { ClipboardGateway, DialogGateway, DocumentGateway, EditorAction, WorkspaceGateway } from "../../../application/ports";
 import type { NoticeKind } from "../../workspace/Notifications";
 
 /** Injected ports for the document session. */
@@ -32,6 +32,8 @@ export interface DocumentSessionArgs {
   workspaceGateway?: WorkspaceGateway;
   /** Clipboard gateway for yank presentation through Rust. */
   clipboardGateway?: ClipboardGateway;
+  /** Native confirmation before large clipboard transfers. */
+  dialogGateway?: DialogGateway;
   /** Surface a notice without importing shell state. */
   notify: (message: LocalizedText | null, kind?: NoticeKind) => void;
   /** Run an application command requested by the user's native Vim mapping. */
@@ -138,6 +140,8 @@ export interface DocumentSession {
   jumpToOffset: (id: string, anchor: number, head: number) => Promise<void>;
   /** Copy a yank via Rust and clear the ready indicator. */
   writeYankToClipboard: (copy: YankCopy, id: string) => Promise<void>;
+  /** Ask before a menu copy, cut or paste larger than the confirmation size; false cancels it. */
+  confirmEditorAction: (cursor: CursorUpdate, action: EditorAction) => Promise<boolean>;
   /** Insert committed text after a pending native cursor transition. */
   applyNativeText: (id: string, text: string) => Promise<void>;
   /** Apply GUI edits serially with stale resync instead of retry. */
@@ -174,8 +178,8 @@ export interface DocumentSession {
  * returned refs and callbacks with explicit ports.
  */
 export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
-  const { message } = useI18n();
-  const { desktop, documentGateway, workspaceGateway, clipboardGateway, notify } = args;
+  const { message, t } = useI18n();
+  const { desktop, documentGateway, workspaceGateway, clipboardGateway, dialogGateway, notify } = args;
   const setNotice = notify;
   /** Serial registry when desktop with an injected gateway; null stays read-only. */
   const registry = desktop && documentGateway ? documentGateway : null;
@@ -476,15 +480,33 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
     } finally { finishGuiInput(id); }
   }, [registry, mergeSnapshot, refreshModeCursor, bumpSelectionGen, finishGuiInput, recoverGuiInput]);
 
+  /** Ask before moving more than the confirmation size, like a spreadsheet's large-copy warning. */
+  const allowClipboardBytes = useCallback(async (bytes: number, action: "copy" | "cut" | "paste") => {
+    if (bytes <= CLIPBOARD_CONFIRM_BYTES || !dialogGateway?.confirm) return true;
+    const size = { value0: (bytes / 1024 / 1024).toFixed(1) };
+    const question = action === "paste" ? t("クリップボードに大きなデータ（{{value0}} MB）があります。貼り付けると時間がかかったり、メモリを多く使ったりすることがあります。続けますか？", size)
+      : action === "cut" ? t("大きなデータ（{{value0}} MB）を切り取ろうとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？", size)
+      : t("大きなデータ（{{value0}} MB）をコピーしようとしています。時間がかかったり、メモリを多く使ったりすることがあります。続けますか？", size);
+    return dialogGateway.confirm(question, t("続ける"), t("キャンセル"));
+  }, [dialogGateway, t]);
+
+  /** Measure the selection or native clipboard text and ask before a large copy, cut or paste. */
+  const confirmEditorAction = useCallback(async (cursor: CursorUpdate, action: EditorAction) => {
+    if (action === "paste") return allowClipboardBytes(clipboardGateway ? await clipboardGateway.textBytes() : 0, action);
+    if (action !== "copy" && action !== "cut") return true;
+    const text = docsRef.current[cursor.documentId]?.text ?? "";
+    return allowClipboardBytes(utf8Bytes(text.slice(Math.min(cursor.anchor, cursor.head), Math.max(cursor.anchor, cursor.head))), action);
+  }, [clipboardGateway, allowClipboardBytes]);
+
   /** Copy a yank via Rust and clear the ready indicator. */
   const writeYankToClipboard = useCallback(async (copy: YankCopy, id: string) => {
     try {
-      await clipboardGateway!.copyYank(copy, id);
+      if (!(await clipboardGateway!.copyYank(copy, id, (bytes) => allowClipboardBytes(bytes, "copy")))) return;
       setNotice(message("{{value0}}をコピーしました。", { value0: message(COPY_LABELS[copy.format] as LabelKey) }));
     } finally {
       setCopyReady((ready) => ready === id ? null : ready);
     }
-  }, [clipboardGateway, notify]);
+  }, [clipboardGateway, allowClipboardBytes, notify]);
 
   /** Apply GUI edits serially with stale resync instead of retry. */
   const applyEdits = useCallback(
@@ -796,6 +818,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
     applyNativeText,
     applyEdits,
     writeYankToClipboard,
+    confirmEditorAction,
     handleUndo,
     handleRedo,
     handleSave,

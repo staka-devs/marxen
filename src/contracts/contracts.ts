@@ -122,7 +122,7 @@ export type GitChange = { path: string,
 status: string, };
 export type GitStatus = { repository: boolean, branch: string | null, changes: Array<GitChange>, };
 export type DatabaseSource = { "kind": "folder", path: string, } | { "kind": "sqlite", path: string, table: string, schema: string | null, };
-export type DatabaseEdit = { "kind": "addRow" } | { "kind": "deleteRow", id: string, } | { "kind": "setCell", id: string, column: string, value: string, } | { "kind": "addColumn", name: string, };
+export type DatabaseEdit = { "kind": "addRow" } | { "kind": "deleteRow", id: string, } | { "kind": "setCell", id: string, column: string, value: string, } | { "kind": "addColumn", name: string, columnType: string, } | { "kind": "renameColumn", column: string, name: string, } | { "kind": "deleteColumn", column: string, };
 export type DatabaseColumn = { name: string, editable: boolean,
 /**
  * Declared SQLite type (`TEXT`, `DATE`, `INTEGER`, ...); empty for note folders.

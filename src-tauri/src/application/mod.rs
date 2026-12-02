@@ -3,6 +3,7 @@ pub mod ai;
 pub mod clipboard;
 pub mod document;
 pub mod isolation;
+pub mod knowledge;
 pub mod ports;
 pub mod root_registry;
 pub mod source_control;

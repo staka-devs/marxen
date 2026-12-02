@@ -14,6 +14,22 @@ import { alertKind, mdastText } from "./mdast";
 import { splitTableRowCells } from "../markdown-gui";
 import { maskFrontmatter, parseFrontmatter } from "../frontmatter";
 import { normalizeMathDelimiters } from "./math-delimiters";
+import { isSpecialLanguage } from "./types";
+
+/**
+ * Source lines of a code block that render as lines of plain code: `skip`
+ * leading lines (the opening fence), then `count` lines. Null when the block
+ * renders as a diagram, map, database or formula, or has no code lines.
+ */
+export function plainCodeLines(text: string): { skip: number; count: number } | null {
+  const lines = text.split("\n");
+  const fence = /^ {0,3}(`{3,}|~{3,})\s*([^\s`{]*)/.exec(lines[0]);
+  if (!fence) return { skip: 0, count: lines.length };
+  if (fence[2] && (isSpecialLanguage(fence[2]) || fence[2].toLowerCase() === "math")) return null;
+  const closing = new RegExp(`^ {0,3}\\${fence[1][0]}{${fence[1].length},}\\s*$`);
+  const count = lines.length - 1 - (lines.length > 1 && closing.test(lines.at(-1)!) ? 1 : 0);
+  return count > 0 ? { skip: 1, count } : null;
+}
 
 export interface LiveBlock {
   /** `heading`, `paragraph`, `code`, `math`, `table`, `list`, `blockquote`, `alert:note`, `html`, `thematicBreak`. */

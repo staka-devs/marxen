@@ -26,6 +26,8 @@ export type DatabaseViewKind = typeof DATABASE_VIEWS[number];
 /** How the block asks its rows to be shown; every field is optional in the block. */
 export interface DatabaseOptions {
   view: DatabaseViewKind;
+  /** Columns hidden from every view (`hide: a, b`). */
+  hide?: string[];
   group?: string;
   date?: string;
   sort?: string;
@@ -41,6 +43,30 @@ const CREATE_TABLE = /^\s*CREATE\s+TABLE\b/i;
 export function createdTable(sql: string): string | null {
   const match = /^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([^\s(]+))/i.exec(sql);
   return match ? (match[1] ?? match[2] ?? match[3] ?? match[4]) : null;
+}
+
+/** View settings the database UI saves back into its block; null or "" removes the line. */
+export type DatabaseOptionUpdate = Partial<Record<"view" | "sort" | "group" | "date" | "filter" | "hide", string | null>>;
+
+/**
+ * Block text with `key: value` lines replaced, added or removed. Works on the
+ * fenced block (with ``` lines) or its body; new lines go before any SQL and
+ * the closing fence, and every other line stays as written.
+ */
+export function withDatabaseOptions(text: string, update: DatabaseOptionUpdate): string {
+  const lines = text.split("\n");
+  const fenced = /^\s*(`{3,}|~{3,})/.test(lines[0] ?? "");
+  const start = fenced ? 1 : 0;
+  let end = lines.findIndex((line, index) => index >= start && (CREATE_TABLE.test(line) || (fenced && index > 0 && /^\s*(`{3,}|~{3,})\s*$/.test(line))));
+  if (end < 0) end = lines.length;
+  for (const [key, value] of Object.entries(update)) {
+    const at = lines.findIndex((line, index) => index >= start && index < end && new RegExp(`^\\s*${key}\\s*:`, "i").test(line));
+    const line = value ? `${key}: ${value.replace(/[\r\n]+/g, " ")}` : null;
+    if (at >= 0 && line) lines[at] = line;
+    else if (at >= 0) { lines.splice(at, 1); end -= 1; }
+    else if (line) { lines.splice(end, 0, line); end += 1; }
+  }
+  return lines.join("\n");
 }
 
 /** Read the block's `key: value` lines and optional trailing SQL into a source and view options. */
@@ -60,6 +86,7 @@ export function parseDatabaseBlock(text: string, t: Translator = japaneseTransla
     date: fields.get("date") || undefined,
     sort: fields.get("sort") || undefined,
     filter: fields.get("filter") || undefined,
+    hide: fields.get("hide")?.split(",").map((name) => name.trim()).filter(Boolean),
   };
   const folder = fields.get("folder");
   // SQL alone is enough: it creates its table in the note folder's `database.db`.

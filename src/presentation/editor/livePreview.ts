@@ -18,7 +18,8 @@ import { japaneseTranslator } from "../../domain/localization";
 
 import { Decoration, EditorView, GutterMarker, WidgetType, lineNumberWidgetMarker, type BlockInfo, type DecorationSet } from "@codemirror/view";
 import { StateField, type Extension, type Range } from "@codemirror/state";
-import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange, type LiveBlock } from "../../domain/render/blocks";
+import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange, plainCodeLines, type LiveBlock } from "../../domain/render/blocks";
+import { withDatabaseOptions } from "../../domain/database-block";
 import { renderMarkdownDocument } from "../../domain/render/pipeline";
 import { toggleCheckbox } from "../../domain/markdown-gui";
 import { disposeMarkdownView, hydrateMarkdownView } from "../preview/hydrate";
@@ -132,6 +133,9 @@ interface HostBinding {
   }
 }
 
+/** Widget content that handles its own pointer and key events instead of revealing source; a working database counts as a whole. */
+const INTERACTIVE = 'input,td,th,a,button,summary,select,.marxen-database,[data-marxen-kind="database"][data-hydrated="true"]';
+
 class LiveBlockWidget extends WidgetType {
   /** Create a widget pinning exact text and position for identity. */ constructor(
     readonly key: string,
@@ -175,7 +179,7 @@ class LiveBlockWidget extends WidgetType {
     // Interactive content handles itself, but only when it lives inside this
     // widget: an unscoped closest() would climb past the widget and match the
     // editor root itself (contenteditable), swallowing every gesture.
-    const interactive = target?.closest?.("input,td,th,a,button,summary,.marxen-database");
+    const interactive = target?.closest?.(INTERACTIVE);
     return !!interactive && host.contains(interactive);
   }
 
@@ -192,6 +196,12 @@ class LiveBlockWidget extends WidgetType {
     host.addEventListener("change", (event) => this.onHostChange(host, view, event));
     host.addEventListener("click", (event) => this.onHostClick(host, view, event));
     host.addEventListener("keydown", (event) => this.onHostKey(host, event));
+    // Hydrated content (database rows, diagrams, images) changes height after CodeMirror measured the block.
+    if (typeof ResizeObserver !== "undefined") {
+      const resize = new ResizeObserver(() => view.requestMeasure());
+      resize.observe(host);
+      (host as unknown as { __liveResize?: ResizeObserver }).__liveResize = resize;
+    }
     const cached = htmlCache.get(this.key);
     if (cached !== undefined) {
       this.fill(host, cached);
@@ -202,8 +212,9 @@ class LiveBlockWidget extends WidgetType {
     return host;
   }
 
-  /** Abort hydration and dispose maps/GL on widget removal. */ destroy(dom: HTMLElement): void {
+  /** Abort hydration, stop watching its size and dispose maps/GL on widget removal. */ destroy(dom: HTMLElement): void {
     abortHost(dom);
+    (dom as unknown as { __liveResize?: ResizeObserver }).__liveResize?.disconnect();
     disposeMarkdownView(dom);
   }
 
@@ -268,7 +279,13 @@ class LiveBlockWidget extends WidgetType {
     const resolveImage = readBinding(host)?.getCallbacks().resolveImage;
     if (resolveImage) void hydrateLocalImages(body, resolveImage, controller.signal);
     const callbacks = readBinding(host)?.getCallbacks();
-    void hydrateDatabases(body, callbacks?.database, controller.signal, callbacks?.translator ?? japaneseTranslator);
+    void hydrateDatabases(body, callbacks?.database, controller.signal, callbacks?.translator ?? japaneseTranslator, (update) => {
+      // View settings chosen in the database UI are rewritten into the block as one range edit.
+      const binding = readBinding(host);
+      if (!binding) return;
+      const text = withDatabaseOptions(binding.text, update);
+      if (text !== binding.text) binding.getCallbacks().onGuiEdits?.([{ range: { start: binding.from, end: binding.from + binding.text.length }, text }]);
+    });
   }
 
   /** Source offsets of task markers in document order. */ private taskOffsets(binding: HostBinding): number[] {
@@ -400,24 +417,25 @@ class LiveBlockWidget extends WidgetType {
 /**
  * Line numbers beside a rendered block, which replaces several source lines.
  *
- * Every number is listed when the block is tall enough for one number per
- * line; otherwise the first and last numbers frame a bar, so no number ever
- * overlaps the next line's.
+ * `code` puts each number on its rendered code line. Other blocks show the
+ * first and last numbers at their top and bottom edges (with a bar between
+ * them when there is room), or only the first when two would not fit.
  */
 class BlockLinesMarker extends GutterMarker {
-  /** Pin the inclusive line range and whether all numbers fit. */ constructor(readonly first: number, readonly last: number, readonly all: boolean) {
+  /** Pin the first number, how many follow it, and their layout. */ constructor(readonly first: number, readonly count: number, readonly layout: "code" | "ends" | "first") {
     super();
   }
 
-  /** Same range and layout keep the DOM. */ eq(other: BlockLinesMarker): boolean {
-    return other.first === this.first && other.last === this.last && other.all === this.all;
+  /** Same numbers and layout keep the DOM. */ eq(other: BlockLinesMarker): boolean {
+    return other.first === this.first && other.count === this.count && other.layout === this.layout;
   }
 
-  /** Stack every number, or the first and last joined by a bar. */ toDOM(): Node {
+  /** Stack the numbers for the layout; `ends` joins the first and last with a bar. */ toDOM(): Node {
     const column = document.createElement("div");
     column.className = "marxen-block-lines";
-    column.dataset.all = String(this.all);
-    const numbers = this.all ? Array.from({ length: this.last - this.first + 1 }, (_, index) => this.first + index) : [this.first, this.last];
+    column.dataset.layout = this.layout;
+    const last = this.first + this.count - 1;
+    const numbers = this.layout === "ends" ? [this.first, last] : this.layout === "first" ? [this.first] : Array.from({ length: this.count }, (_, index) => this.first + index);
     for (const number of numbers) {
       const label = document.createElement("span");
       label.textContent = String(number);
@@ -431,8 +449,10 @@ class BlockLinesMarker extends GutterMarker {
 function blockLines(view: EditorView, widget: WidgetType, block: BlockInfo): GutterMarker | null {
   if (!(widget instanceof LiveBlockWidget)) return null;
   const first = view.state.doc.lineAt(block.from).number;
-  const last = view.state.doc.lineAt(block.to).number;
-  return new BlockLinesMarker(first, last, block.height >= (last - first + 1) * view.defaultLineHeight);
+  const count = view.state.doc.lineAt(block.to).number - first + 1;
+  const code = widget.kind === "code" ? plainCodeLines(widget.blockText) : null;
+  if (code) return new BlockLinesMarker(first + code.skip, code.count, "code");
+  return new BlockLinesMarker(first, count, count > 1 && block.height >= 2 * view.defaultLineHeight ? "ends" : "first");
 }
 
 /** Bullet, number or task box drawn over a list marker on a line without the cursor. */
@@ -524,7 +544,9 @@ function inlineDecorations(decorations: Range<Decoration>[], text: string, base:
     if (block.to <= block.from) continue;
     // The block holding the selection (or cursor) stays raw source so every
     // keystroke lands on the original Markdown through normal callbacks.
-    if (selFrom <= block.to && selTo >= block.from) {
+    // A working database stays a database: its settings are edited in its own UI.
+    const database = block.kind === "code" && block.lang === "database" && getCallbacks().database !== undefined;
+    if (!database && selFrom <= block.to && selTo >= block.from) {
       const text = docText.slice(block.from, block.to);
       if (block.kind === "heading") {
         const atx = /^(#{1,6})[ \t]+/.exec(text);
@@ -590,7 +612,7 @@ function inlineDecorations(decorations: Range<Decoration>[], text: string, base:
       // Interactive descendants manage themselves (checkboxes, cells, links):
       // scoped to this widget so the editor root (contenteditable) never
       // matches and swallows widget-chrome gestures.
-      const interactive = target?.closest?.("input,td,th,a,button,summary,.marxen-database");
+      const interactive = target?.closest?.(INTERACTIVE);
       if (interactive && host.contains(interactive)) return false;
       const from = Number(host.dataset.liveFrom ?? "-1");
       const to = Number(host.dataset.liveTo ?? "-1");

@@ -32,7 +32,7 @@ function template(id: string, label: LabelKey, icon: string, keywords: string, m
 
 /** A SQLite database block whose table is defined by SQL the user can edit before first use. */
 function sqlDatabase(view: string): string {
-  return ["```database", "sqlite: database.db", `view: ${view}`, "CREATE TABLE タスク (", "  名前 TEXT,", "  状態 TEXT,", "  期限 DATE,", "  完了 BOOLEAN", ");", "```"].join("\n");
+  return ["```database", "sqlite: database.db", `view: ${view}`, "CREATE TABLE タスク (", "  名前 TEXT,", "  状態 TEXT_SELECT,", "  期限 DATE,", "  完了 BOOLEAN", ");", "```"].join("\n");
 }
 
 /** Blocks offered by the `/` menu and the block handle's `+`. */

@@ -4,14 +4,24 @@
 
 import type { DatabaseColumn, DatabaseRow, DatabaseTable } from "../contracts/contracts";
 
+/** How a column's values are edited and compared; the add-column menu lists them in this order. */
+export const COLUMN_KINDS = ["text", "number", "select", "multiSelect", "date", "checkbox", "url", "email", "phone"] as const;
 /** How a column's values are edited and compared. */
-export type ColumnKind = "text" | "number" | "date" | "checkbox";
+export type ColumnKind = typeof COLUMN_KINDS[number];
+
+/** Colors given to select options, as Notion does: the same value always gets the same color. */
+export const OPTION_COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"] as const;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Kind from the declared SQLite type, or from the values when there is none (note folders). */
 export function columnKind(column: DatabaseColumn, rows: readonly DatabaseRow[]): ColumnKind {
   const declared = column.kind.toUpperCase();
+  if (/MULTI_?SELECT|TAGS/.test(declared)) return "multiSelect";
+  if (/SELECT|STATUS/.test(declared)) return "select";
+  if (/URL/.test(declared)) return "url";
+  if (/EMAIL/.test(declared)) return "email";
+  if (/PHONE/.test(declared)) return "phone";
   if (/BOOL/.test(declared)) return "checkbox";
   if (/DATE|TIME/.test(declared)) return "date";
   if (/INT|REAL|NUM|FLOA|DOUB|DEC/.test(declared)) return "number";
@@ -21,6 +31,23 @@ export function columnKind(column: DatabaseColumn, rows: readonly DatabaseRow[])
   if (values.every((value) => /^(true|false)$/i.test(value))) return "checkbox";
   if (values.every((value) => ISO_DATE.test(value))) return "date";
   return values.every((value) => value.trim() !== "" && Number.isFinite(Number(value))) ? "number" : "text";
+}
+
+/** Options of a multi-select cell, which stores them comma-separated (options never contain commas). */
+export function splitValues(value: string | undefined): string[] {
+  return (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+}
+
+/** Every option used in a select or multi-select column, in first-seen order. */
+export function columnOptions(table: DatabaseTable, column: string): string[] {
+  return [...new Set(table.rows.flatMap((row) => splitValues(row.cells[column])))];
+}
+
+/** Stable color for an option: a hash of its text picks one of `OPTION_COLORS`. */
+export function optionColor(value: string): typeof OPTION_COLORS[number] {
+  let hash = 0;
+  for (const char of value) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return OPTION_COLORS[hash % OPTION_COLORS.length];
 }
 
 /** True for checked cells: `true`, `1`, `yes` (any case). */
@@ -41,12 +68,23 @@ function pickColumn(table: DatabaseTable, preferred: string | undefined, accept:
   return table.columns.find(accept)?.name ?? null;
 }
 
-/** Board columns: the `group:` column, or a status-like or few-valued text column. */
-export function groupColumn(table: DatabaseTable, preferred?: string): string | null {
+const STATUS_NAME = /^(status|state|状態|ステータス|段階)$/i;
+
+/** Columns a board can group by: editable selects, then other editable text columns except the title (a status-like name always counts). */
+export function groupColumns(table: DatabaseTable): string[] {
   const title = titleColumn(table);
-  const status = table.columns.find((column) => /^(status|state|状態|ステータス|段階)$/i.test(column.name));
-  if (!preferred && status) return status.name;
-  return pickColumn(table, preferred, (column) => column.name !== title && column.editable && columnKind(column, table.rows) === "text");
+  const editable = table.columns.filter((column) => column.editable && (column.name !== title || STATUS_NAME.test(column.name)));
+  return [
+    ...editable.filter((column) => columnKind(column, table.rows) === "select"),
+    ...editable.filter((column) => columnKind(column, table.rows) === "text"),
+  ].map((column) => column.name);
+}
+
+/** Board columns: the `group:` column, a status-like column, or the first select or text column. */
+export function groupColumn(table: DatabaseTable, preferred?: string): string | null {
+  const candidates = groupColumns(table);
+  if (preferred && candidates.includes(preferred)) return preferred;
+  return candidates.find((name) => STATUS_NAME.test(name)) ?? candidates[0] ?? null;
 }
 
 /** Calendar day: the `date:` column, or the first date column. */

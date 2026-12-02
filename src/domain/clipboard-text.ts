@@ -37,6 +37,14 @@ export function bytesToDataUrl(mime: string, bytes: ArrayLike<number>): string {
 }
 
 /** Japanese labels for yank copy formats shown in the footer. */
+/** Clipboard transfers above this size ask first, like a spreadsheet's large-copy warning; Rust caps them at 256 MiB. */
+export const CLIPBOARD_CONFIRM_BYTES = 20 * 1024 * 1024;
+
+/** Count UTF-8 bytes the way Rust measures clipboard text. */
+export function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
 export const COPY_LABELS: Record<CopyFormat, string> = {
   markdown: "Markdown",
   text: "装飾なしテキスト",
