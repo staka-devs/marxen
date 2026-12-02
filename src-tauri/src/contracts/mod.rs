@@ -283,7 +283,7 @@ pub enum DatabaseEdit {
         column: String,
         value: String,
     },
-    /// `column_type` is the view's column kind (`text`, `number`, `date`, `checkbox`); note folders ignore it.
+    /// `column_type` is the view's column kind (`text`, `number`, `select`, `relation`, `createdTime`, ...); note folders ignore it.
     AddColumn {
         name: String,
         #[serde(rename = "columnType")]
@@ -297,6 +297,12 @@ pub enum DatabaseEdit {
     /// Drop a SQLite column; note folders refuse it.
     DeleteColumn {
         column: String,
+    },
+    /// Give a SQLite column another kind, keeping its values; note folders refuse it.
+    ChangeColumnType {
+        column: String,
+        #[serde(rename = "columnType")]
+        column_type: String,
     },
 }
 

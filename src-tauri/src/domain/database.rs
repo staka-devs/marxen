@@ -130,6 +130,10 @@ pub fn sqlite_column_type(kind: &str) -> Result<&'static str, WorkspaceError> {
         "url" => Ok("TEXT_URL"),
         "email" => Ok("TEXT_EMAIL"),
         "phone" => Ok("TEXT_PHONE"),
+        "relation" => Ok("TEXT_RELATION"),
+        // Filled in by the table store when a row is added or changed.
+        "createdTime" => Ok("TEXT_CREATED_TIME"),
+        "editedTime" => Ok("TEXT_EDITED_TIME"),
         _ => Err(WorkspaceError::InvalidPath),
     }
 }

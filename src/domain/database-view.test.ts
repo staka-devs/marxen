@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseTable } from "../contracts/contracts";
-import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, OPTION_COLORS, parseFilter, parseSort, renamedColumnOptions, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
+import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, OPTION_COLORS, calculate, formatFilters, parseFilters, parsePairs, parseSort, renamedColumnOptions, replacedOption, timelineBars, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
 
 describe("select properties", () => {
   const tagged: DatabaseTable = {
@@ -86,16 +86,45 @@ describe("database views", () => {
 
 describe("block option grammar", () => {
   it("reads filters and sorts once for every view", () => {
-    expect(parseFilter("状態 != 完了")).toEqual({ column: "状態", op: "!=", value: "完了" });
-    expect(parseFilter("")).toBeNull();
+    expect(parseFilters("状態 != 完了; 期限 <= 2027-01-01")).toEqual([{ column: "状態", op: "!=", value: "完了" }, { column: "期限", op: "<=", value: "2027-01-01" }]);
+    expect(parseFilters("")).toEqual([]);
+    expect(formatFilters(parseFilters("a = ; b ~ x"))).toBe("a =; b ~ x");
+    expect(formatFilters([])).toBeNull();
     expect(parseSort("期限 DESC")).toEqual({ column: "期限", descending: true });
     expect(parseSort("期限")).toEqual({ column: "期限", descending: false });
   });
 
+  it("keeps rows that meet every filter condition", () => {
+    const table: DatabaseTable = { columns: [{ name: "状態", editable: true, kind: "" }, { name: "数", editable: true, kind: "" }], rows: [{ id: "1", cells: { 状態: "完了", 数: "3" }, path: null }, { id: "2", cells: { 状態: "未着手", 数: "5" }, path: null }, { id: "3", cells: { 状態: "未着手", 数: "1" }, path: null }], truncated: false };
+    expect(visibleRows(table, { filter: "状態 = 未着手; 数 >= 2" })).toEqual([1]);
+  });
+
   it("keeps a renamed column's roles and leaves other columns alone", () => {
-    const options = { view: "table" as const, sort: "状態 desc", filter: "状態 = 完了", group: "状態", date: "期限", hide: ["状態", "メモ"] };
-    expect(renamedColumnOptions(options, "状態", "進み")).toEqual({ sort: "進み desc", filter: "進み = 完了", group: "進み", hide: "進み, メモ" });
-    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ hide: "状態, 備考" });
+    const options = { view: "table" as const, sort: "状態 desc", filter: "状態 = 完了; メモ ~ a", group: "状態", date: "期限", hide: ["状態", "メモ"], calc: "状態 = count", template: "状態 = 未着手", formula: ['表示 = prop("状態") + "!"'], relation: ["状態 -> 段階"], rollup: ["件数 = 状態.名前 count"] };
+    expect(renamedColumnOptions(options, "状態", "進み")).toEqual({
+      sort: "進み desc", filter: "進み = 完了; メモ ~ a", group: "進み", hide: "進み, メモ", calc: "進み = count", template: "進み = 未着手",
+      formula: ['表示 = prop("進み") + "!"'], relation: ["進み -> 段階"], rollup: ["件数 = 進み.名前 count"],
+    });
+    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ filter: "状態 = 完了; 備考 ~ a", hide: "状態, 備考" });
+  });
+
+  it("totals a column, renames options and colors them", () => {
+    const table: DatabaseTable = { columns: [{ name: "数", editable: true, kind: "" }], rows: ["2", "", "4", "4"].map((value, index) => ({ id: String(index), cells: { 数: value }, path: null })), truncated: false };
+    const rows = [0, 1, 2, 3];
+    expect(["count", "filled", "empty", "unique", "sum", "average", "min", "max"].map((calc) => calculate(table, rows, "数", calc))).toEqual(["4", "3", "1", "2", "10", "3.33", "2", "4"]);
+    expect(replacedOption("a, b, c", "b", "c", true)).toBe("a, c");
+    expect(replacedOption("b", "b", "", false)).toBe("");
+    expect(replacedOption("x", "b", "y", false)).toBe("x");
+    expect(parsePairs("完了 = green; 未着手=blue; 壊れ")).toEqual([["完了", "green"], ["未着手", "blue"]]);
+    expect(optionColor("完了", "完了 = green")).toBe("green");
+    expect(optionColor("完了", "完了 = plaid")).toBe(optionColor("完了"));
+  });
+
+  it("lays rows out on a timeline and leaves undated rows off", () => {
+    const table: DatabaseTable = { columns: [], rows: [{ id: "1", cells: { 開始: "2026-12-30", 終了: "2027-01-02" }, path: null }, { id: "2", cells: { 開始: "2027-01-01", 終了: "2026-12-01" }, path: null }, { id: "3", cells: {}, path: null }], truncated: false };
+    const { days, bars } = timelineBars(table, [0, 1, 2], "開始", "終了");
+    expect(days).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(bars).toEqual([{ row: 0, offset: 0, span: 4 }, { row: 1, offset: 2, span: 1 }]);
   });
 
   it("names a note by its file", () => {

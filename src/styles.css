@@ -452,6 +452,22 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-md .marxen-database-row-label { color: var(--muted-foreground); font-size: 0.85rem; }
 .marxen-md .marxen-database-row-fields .marxen-database-input:not([type="checkbox"]) { border-radius: 4px; }
 .marxen-md .marxen-database-row-fields .marxen-database-input:hover { background: var(--muted); }
+.marxen-md .marxen-database-readonly { display: block; padding: 0.3rem 0.5rem; color: var(--muted-foreground); white-space: nowrap; }
+.marxen-md .marxen-database-filter-panel { flex-direction: column; align-items: flex-start; }
+.marxen-md .marxen-database-conditions { display: flex; flex-direction: column; gap: 4px; }
+.marxen-md .marxen-database-condition { display: flex; align-items: center; gap: 6px; }
+.marxen-md tr.marxen-database-calc td { border: 0; padding: 0 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; }
+.marxen-md tr.marxen-database-calc .marxen-database-select { border-color: transparent; color: inherit; background: transparent; font-size: 0.75rem; }
+.marxen-md tr.marxen-database-calc .marxen-database-select:hover { border-color: var(--border); }
+.marxen-md .marxen-database-calc-value { margin-left: 4px; color: var(--foreground); font-weight: 600; }
+.marxen-md .marxen-option-line { display: flex; align-items: center; }
+.marxen-md .marxen-option-line .marxen-option-item { flex: 1; min-width: 0; }
+.marxen-md .marxen-option-line:hover .marxen-database-more { opacity: 1; }
+.marxen-md .marxen-timeline { display: grid; gap: 3px 0; overflow-x: auto; padding-bottom: 6px; }
+.marxen-md .marxen-timeline-day { font-size: 0.7rem; color: var(--muted-foreground); text-align: center; border-left: 1px solid var(--border); }
+.marxen-md .marxen-timeline-label { grid-column: 1; padding-right: 10px; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marxen-md .marxen-timeline-bar { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: 4px; padding: 1px 6px; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; color: var(--foreground); background: color-mix(in srgb, var(--primary) 25%, transparent); }
+.marxen-md .marxen-timeline-bar:hover { background: color-mix(in srgb, var(--primary) 40%, transparent); }
 .marxen-md .marxen-board-card { cursor: pointer; }
 .marxen-md .marxen-board-lane .marxen-database-add-row { margin-top: 4px; border-radius: 4px; }
 .marxen-md td.marxen-database-actions { white-space: nowrap; width: 4.5rem; }
