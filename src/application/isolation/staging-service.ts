@@ -26,7 +26,7 @@ import type {
 import type { IsolationGateway } from "../ports";
 
 /** Narrow ports for review apply/save orchestration, bound by the caller. */
-export interface ReviewApplyPorts {
+interface ReviewApplyPorts {
   /** Approve and apply the staged copy with scoped rollback. */
   approveCopy(copyId: IsolatedCopyId): Promise<ApproveResult>;
   /** Fetch the authoritative snapshot for an applied document. */
@@ -59,7 +59,7 @@ export function reviewPorts(
 }
 
 /** Per-document save outcome keyed by the approved revision. */
-export interface AppliedSaveOutcome {
+interface AppliedSaveOutcome {
   documentId: string;
   saved: boolean;
   error?: string;
@@ -76,7 +76,7 @@ export interface ImportOutcome {
 }
 
 /** Structured result of one apply-and-save orchestration. */
-export interface ApplyAndSaveResult {
+interface ApplyAndSaveResult {
   approve: ApproveResult;
   /** Authoritative snapshots to merge: post-save on success, pre-save on failure. */
   snapshots: DocumentSnapshot[];
@@ -90,7 +90,7 @@ export interface ApplyAndSaveResult {
  * Preserves `Error` messages and backend detail strings verbatim so review
  * surfaces stay actionable.
  */
-export function describeSaveFailure(cause: unknown): string {
+function describeSaveFailure(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
@@ -177,7 +177,7 @@ export async function importStagedFiles(
 }
 
 /** Registered staging state pinned by Rust until stream settlement. */
-export interface StagingRegistration {
+interface StagingRegistration {
   copyId: IsolatedCopyId;
   contexts: PromptContext[];
 }
@@ -221,7 +221,7 @@ export async function ensureStagingCopy(
  * Compares IDs, revisions, full text, and every range so staging reuses only
  * on exact match.
  */
-export function contextsEqualShallow(left: PromptContext[], right: PromptContext[]): boolean {
+function contextsEqualShallow(left: PromptContext[], right: PromptContext[]): boolean {
   if (left.length !== right.length) return false;
   return left.every((context, index) => {
     const other = right[index];
@@ -240,7 +240,7 @@ export function contextsEqualShallow(left: PromptContext[], right: PromptContext
 }
 
 /** Result of staging a non-ask proposal with refreshed diffs. */
-export interface StagedReview {
+interface StagedReview {
   stagedChars: number;
   updatedCount: number;
   diffs: IsolationDiff[];
@@ -278,7 +278,7 @@ export async function stageNonAskProposal(
 }
 
 /** Outcome summary for an approve run with scoped rollback. */
-export interface ApproveSummary {
+interface ApproveSummary {
   outcomes: ApproveResult["outcomes"];
   appliedCount: number;
   unchangedCount: number;
@@ -350,14 +350,14 @@ export function askOnlyStatus(): MessageDescriptor {
 }
 
 /** Per-file save outcome for applied documents in a single apply-and-save action. */
-export interface SavedFileOutcome {
+interface SavedFileOutcome {
   documentId: string;
   saved: boolean;
   error?: string;
 }
 
 /** Final status for an apply-and-save run reflecting actual saved/failed files. */
-export interface SavedSummary {
+interface SavedSummary {
   savedCount: number;
   failedCount: number;
   status: LocalizedText;

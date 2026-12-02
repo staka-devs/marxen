@@ -5,7 +5,7 @@
 export const MATERIAL_SHADES = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "A100", "A200", "A400", "A700"] as const;
 
 /** One hue: Japanese label and its shade colors in `MATERIAL_SHADES` order. */
-export interface MaterialHue {
+interface MaterialHue {
   id: string;
   label: string;
   colors: readonly string[];

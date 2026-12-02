@@ -3,13 +3,13 @@
 // itself; each `grid_line` update carries [grid, row, col, cells] tuples with
 // variable-length cells [text] / [text, hl] / [text, hl, repeat].
 
-export interface GridCell {
+interface GridCell {
   text: string;
   highlight?: number;
   repeat: number;
 }
 
-export interface GridLine {
+interface GridLine {
   grid: number;
   row: number;
   colStart: number;
@@ -55,18 +55,18 @@ export function gridLineText(line: GridLine): string {
   return text;
 }
 
-export interface ScreenCell {
+interface ScreenCell {
   text: string;
   highlight: number;
 }
 
-export interface ScreenGrid {
+interface ScreenGrid {
   width: number;
   height: number;
   rows: ScreenCell[][];
 }
 
-export interface GridHighlight {
+interface GridHighlight {
   foreground?: number;
   background?: number;
   special?: number;

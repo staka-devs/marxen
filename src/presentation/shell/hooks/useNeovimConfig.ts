@@ -7,7 +7,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import type { DocumentSession } from "./useDocumentSession";
 
 /** Owners the Neovim configuration needs. */
-export interface NeovimConfigArgs {
+interface NeovimConfigArgs {
   session: DocumentSession;
   /** Surface a notice without importing shell state. */
   notify: (message: LocalizedText | null) => void;

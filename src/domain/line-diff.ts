@@ -5,7 +5,7 @@
 // the whole middle is reported as replaced instead of spending quadratic time.
 
 /** Lines inserted at a current-text line, and original lines removed just before it. */
-export interface LineChange {
+interface LineChange {
   /** Zero-based line in the current text where the change starts. */
   line: number;
   /** Number of current lines added or changed from `line`. */

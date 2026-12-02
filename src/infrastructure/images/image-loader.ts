@@ -57,7 +57,7 @@ export function clearImageCache(): void {
  * Late responses after switching documents are rejected by comparing against
  * the current ID supplied by `isCurrentDocument`, when provided.
  */
-export function makeImageResolver(
+function makeImageResolver(
   documentId: string,
   isCurrentDocument?: (id: string) => boolean,
 ): ImageResolver {

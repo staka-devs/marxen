@@ -5,7 +5,7 @@ import type { WorkspaceHandle } from "./hooks/useWorkspace";
 import type { DocumentSessionHandle } from "./hooks/useDocumentSession";
 
 /** Owners of the shell's modal decisions. */
-export interface ShellDialogsProps {
+interface ShellDialogsProps {
   theme: ThemeId;
   workspace: WorkspaceHandle;
   session: DocumentSessionHandle;

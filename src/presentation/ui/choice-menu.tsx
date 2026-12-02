@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
+import { listMove, movedIndex } from "./list-keys";
 
 /** A real selectable value and its user-facing purpose. */
-export interface Choice {
+interface Choice {
   value: string;
   label: string;
   description?: string;
@@ -49,13 +50,15 @@ export function ChoiceMenu({ label, value, choices, disabled, onChange, searchLa
     if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
     else if (event.key === "Tab") { if (event.target === search.current) trigger.current?.focus(); setOpen(false); }
     else if ((event.key === "Enter" || (event.key === " " && event.target === trigger.current)) && open) { event.preventDefault(); choose(highlight); }
-    else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && (event.target === trigger.current || !["Home", "End"].includes(event.key))) {
+    else {
+      const move = listMove(event);
+      // Home/End keep moving the search caret; they pick an end only from the trigger.
+      if (move === null || (typeof move === "string" && event.target !== trigger.current)) return;
       event.preventDefault();
       if (!open) { openMenu(); return; }
       const enabled = filtered.filter(({ choice }) => !choice.disabled).map(({ index }) => index);
       if (enabled.length === 0) return;
-      const current = enabled.indexOf(highlight);
-      setHighlight(event.key === "Home" ? enabled[0] : event.key === "End" ? enabled.at(-1)! : enabled[(current + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length]);
+      setHighlight(enabled[movedIndex(move, enabled.indexOf(highlight), enabled.length)]);
     }
   }
   /** Commit only enabled advertised choices and close the popup. */

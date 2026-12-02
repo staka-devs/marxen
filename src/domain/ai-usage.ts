@@ -14,7 +14,7 @@ export interface AgentUsage {
 }
 
 /** Identify an agent without equating separate providers or ACP presets. */
-export function usageProviderKey(usage: Pick<ReportedUsage, "provider" | "preset">): string {
+function usageProviderKey(usage: Pick<ReportedUsage, "provider" | "preset">): string {
   return usage.provider === "acp" ? `acp:${usage.preset ?? "custom"}` : usage.provider;
 }
 

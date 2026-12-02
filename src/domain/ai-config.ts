@@ -20,11 +20,8 @@ import type {
 /** IPC stream event name shared by the client and tests. */
 export const AI_STREAM_EVENT = "ai-stream";
 
-/** AI IPC schema version mirrored from the Rust side. */
-export const AI_CONTRACT_VERSION = 8;
-
 /** Japanese labels for provider kinds shown in settings. */
-export const KIND_LABELS: Record<AiProviderKind, string> = {
+const KIND_LABELS: Record<AiProviderKind, string> = {
   acp: "ACP エージェント",
   openai_chat_completions: "OpenAI Chat Completions",
   openai_responses: "OpenAI Responses",
@@ -96,7 +93,7 @@ export function defaultProviderConfig(kind: AiProviderKind): AiProviderConfig {
 }
 
 /** UI form state for building a provider config. */
-export interface ProviderConfigState {
+interface ProviderConfigState {
   kind: AiProviderKind;
   preset: AcpPreset;
   command: string;
@@ -154,7 +151,7 @@ export function buildProviderConfig(state: ProviderConfigState): AiProviderConfi
  *
  * Joins multiple ranges so the exact sent scope stays visible in one line.
  */
-export function formatRanges(context: PromptContext): string {
+function formatRanges(context: PromptContext): string {
   return context.ranges.map((range) => `[${range.start}, ${range.end})`).join(", ");
 }
 

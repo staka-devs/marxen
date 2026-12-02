@@ -3,6 +3,7 @@ import type { EditorContext } from "../../contracts/contracts";
 import type { EditorAction } from "../../application/ports";
 import type { FormatKind } from "../../domain/markdown-gui";
 import { useI18n } from "../i18n/I18nProvider";
+import { listMove, movedIndex } from "../ui/list-keys";
 
 /** Screen position and focus restoration belonging to one editor gesture. */
 export interface EditorMenuPoint {
@@ -44,12 +45,11 @@ export function EditorMenu({ point, context, popup, markdown, disabled, onAction
   return <div ref={host} role={popup ? "toolbar" : "menu"} aria-label={t(popup ? "選択時の書式ポップアップ" : "エディターの操作")} data-editor-context-menu={!popup || undefined} className="fixed z-40 max-h-[70vh] min-w-44 max-w-80 overflow-auto rounded border border-border bg-card p-1 shadow-lg" style={{ left: Math.max(4, Math.min(point.x, window.innerWidth - 280)), top: Math.max(4, Math.min(point.y, window.innerHeight - 270)) }} onMouseDown={(event) => { if (popup) event.preventDefault(); }} onKeyDown={(event) => {
     if (popup) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDismiss(); }
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const move = listMove(event);
+    if (move !== null) {
       event.preventDefault(); event.stopPropagation();
       const buttons = [...(host.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
-      buttons[index]?.focus();
+      buttons[movedIndex(move, buttons.indexOf(document.activeElement as HTMLButtonElement), buttons.length)]?.focus();
     }
   }}>
     {!popup && <>

@@ -19,7 +19,7 @@ import { defaultSchema } from "hast-util-sanitize";
 
 export const CLOBBER_PREFIX = "marxen-";
 
-export interface SanitizeSchema {
+interface SanitizeSchema {
   tagNames?: string[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   attributes?: Record<string, any>;

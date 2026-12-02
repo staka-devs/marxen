@@ -97,7 +97,7 @@ function validateGeometry(geometry: GeoJsonGeometry | null, t: Translator = japa
   }
 }
 
-export interface GeoJsonValidation extends BlockValidation {
+interface GeoJsonValidation extends BlockValidation {
   /** [minLon, minLat, maxLon, maxLat] for Leaflet fitBounds, or null. */
   bounds?: [number, number, number, number] | null;
   featureCount?: number;
@@ -166,7 +166,7 @@ export function validateGeoJson(source: string, t: Translator = japaneseTranslat
   return [minLon, minLat, maxLon, maxLat];
 }
 
-export interface TopoJsonValidation extends BlockValidation {
+interface TopoJsonValidation extends BlockValidation {
   objectNames?: string[];
 }
 
@@ -189,7 +189,7 @@ export interface TopoJsonValidation extends BlockValidation {
   return { ok: true, objectNames };
 }
 
-export interface StlValidation extends BlockValidation {
+interface StlValidation extends BlockValidation {
   facets: number;
 }
 

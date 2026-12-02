@@ -7,6 +7,7 @@ import { BUNDLE_SUFFIX, isBundleFolder } from "../../domain/bundle";
 import type { WorkbenchCommand } from "../../contracts/workbench";
 import type { ThemeId } from "../../domain/workspace-content";
 import { CommandMenu } from "./CommandMenu";
+import { listMove, movedIndex } from "../ui/list-keys";
 
 export interface TreeNode {
   path: string;
@@ -222,10 +223,11 @@ export function FileTree({ nodes, activePath, onOpenFile, desktop = false, rootN
   function key(event: KeyboardEvent<HTMLButtonElement>, node: TreeNode) {
     if (event.nativeEvent.isComposing) return;
     const at = visible.findIndex((item) => item.path === node.path);
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const move = listMove(event);
+    if (move !== null) {
       event.preventDefault(); event.stopPropagation();
-      const next = event.key === "Home" ? 0 : event.key === "End" ? visible.length - 1 : Math.max(0, Math.min(visible.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)));
-      if (visible[next]) focus(visible[next].path);
+      const next = visible[movedIndex(move, at, visible.length, true)];
+      if (next) focus(next.path);
     } else if (event.key === "Enter") { event.preventDefault(); select(node); if (node.directory) toggle(node.path); else onOpenFile(node.path); }
     else if (event.key === " ") { event.preventDefault(); select(node); }
     else if (event.key === "ArrowRight" && node.directory) { event.preventDefault(); if (!expanded.has(node.path)) toggle(node.path); else if (node.children?.[0]) focus(node.children[0].path); }

@@ -27,7 +27,7 @@ import type { IsolationGateway } from "../../application/ports";
  *
  * Throws a localizable error in the browser demo, which never stages.
  */
-export function requireDesktop(): void {
+function requireDesktop(): void {
   if (!isTauri()) {
     throw new LocalizedError("隔離コピー機能はデスクトップアプリで利用します。");
   }
@@ -61,7 +61,7 @@ export async function fetchIsolationDiff(copyId: IsolatedCopyId): Promise<Isolat
  * Only contained Markdown survives Rust validation; callers display the
  * relative names without internal identifiers.
  */
-export async function fetchIsolationNewFiles(copyId: IsolatedCopyId): Promise<StagedNewFile[]> {
+async function fetchIsolationNewFiles(copyId: IsolatedCopyId): Promise<StagedNewFile[]> {
   requireDesktop();
   return invoke<StagedNewFile[]>("isolation_new_files", { copyId });
 }
@@ -72,7 +72,7 @@ export async function fetchIsolationNewFiles(copyId: IsolatedCopyId): Promise<St
  * Native validation under the workspace lock refuses folder switches before
  * any file is created; per-file outcomes carry opened snapshots or details.
  */
-export async function importIsolationFiles(
+async function importIsolationFiles(
   copyId: IsolatedCopyId,
   files: Array<{ rel: string; content: string }>,
 ): Promise<StagedImportOutcome[]> {
@@ -145,4 +145,3 @@ export const isolationGateway: IsolationGateway = {
   cancelCopy: cancelIsolatedCopy,
 };
 
-export type { ApproveResult, IsolationDiff, IsolatedCopyInfo, StagedImportOutcome, StagedNewFile, StagedProposal };

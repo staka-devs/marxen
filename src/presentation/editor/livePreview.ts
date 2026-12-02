@@ -18,7 +18,7 @@ import { japaneseTranslator } from "../../domain/localization";
 
 import { Decoration, EditorView, GutterMarker, WidgetType, lineNumberWidgetMarker, type BlockInfo, type DecorationSet } from "@codemirror/view";
 import { StateField, type Extension, type Range } from "@codemirror/state";
-import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange, plainCodeLines, type LiveBlock } from "../../domain/render/blocks";
+import { computeLiveBlocks, extractLinkDefinitions, findTableCellRange, plainCodeLines } from "../../domain/render/blocks";
 import { withDatabaseOptions } from "../../domain/database-block";
 import { renderMarkdownDocument } from "../../domain/render/pipeline";
 import { toggleCheckbox } from "../../domain/markdown-gui";
@@ -631,7 +631,4 @@ function inlineDecorations(decorations: Range<Decoration>[], text: string, base:
   });
   return [field, activation, lineNumberWidgetMarker.of(blockLines), blockHandles(() => getCallbacks().translator ?? japaneseTranslator, () => getCallbacks().database !== undefined)];
 }
-
-export type { LiveBlock };
-
 

@@ -2,7 +2,6 @@ import type { WorkspaceEntry, WorkspaceFileKind } from "../contracts/contracts";
 
 export const WORKSPACE_IMAGE_DRAG = "application/x-marxen-workspace-image";
 export const WORKSPACE_IMAGE_POINTER_DROP = "marxen:workspace-image-drop";
-export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 /**
  * Check whether a path is a supported image by extension.
  *

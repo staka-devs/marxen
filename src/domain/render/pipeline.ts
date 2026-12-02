@@ -405,7 +405,7 @@ function rehypeSourceRanges() {
   };
 }
 
-export type { RenderDiagnostic, RenderResult, SourceBlock } from "./types";
+export type { RenderResult } from "./types";
 
 const processors = new WeakMap<Translator, ReturnType<typeof buildProcessor>>();
 

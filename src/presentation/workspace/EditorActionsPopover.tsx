@@ -1,5 +1,6 @@
 import { useI18n } from "../i18n/I18nProvider";
 import { useEffect, useRef, type ReactNode } from "react";
+import { listMove, movedIndex } from "../ui/list-keys";
 
 interface Props {
   children: ReactNode;
@@ -29,12 +30,12 @@ export function EditorActionsPopover({ children, onClose }: Props) {
       if (event.key === "Escape" || event.key === "Tab") {
         if (event.key === "Escape") event.preventDefault();
         event.stopPropagation(); close.current();
-      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      } else {
+        const move = listMove(event);
+        if (move === null) return;
         event.preventDefault();
         const items = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
-        const index = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
+        items[movedIndex(move, items.indexOf(document.activeElement as HTMLElement), items.length)]?.focus();
       }
     }}>{children}</div>;
 }

@@ -16,7 +16,7 @@ const MODE_JA: Record<string, string> = {
 };
 
 /** Values the status bar shows; all owned by the shell's hooks. */
-export interface StatusBarProps {
+interface StatusBarProps {
   desktop: boolean;
   active: OpenDoc | null;
   vimMode: string;

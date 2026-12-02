@@ -80,7 +80,7 @@ function unquote(raw: string): string {
 }
 
 /** Quote a value only when YAML would read it differently. */
-export function yamlScalar(value: string): string {
+function yamlScalar(value: string): string {
   const plain = value !== "" && !/^[\s"'\-?:[\]{}#&*!|>%@`]/.test(value) && !/\s$/.test(value) && !value.includes(": ") && !value.includes(" #");
   return plain ? value : `"${value.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}"`;
 }

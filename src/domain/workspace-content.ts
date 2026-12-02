@@ -7,13 +7,13 @@
 import githubMarkdownFixture from "../../tests/fixtures/github-markdown.md?raw";
 
 /** In-memory file used for literal search and demo rendering. */
-export interface WorkspaceFile {
+interface WorkspaceFile {
   path: string;
   text: string;
 }
 
 /** Markdown heading with its global UTF-16 offset and 0-based line. */
-export interface OutlineItem {
+interface OutlineItem {
   level: number;
   title: string;
   /** Global UTF-16 offset of the heading start. */
@@ -82,7 +82,7 @@ export function outlineFromMarkdown(text: string): OutlineItem[] {
 }
 
 /** Single literal search hit inside one in-memory file. */
-export interface SearchHit {
+interface SearchHit {
   path: string;
   line: number;
   col: number;
@@ -123,7 +123,7 @@ export function searchWorkspace(files: WorkspaceFile[], query: string, maxHits =
 }
 
 /** Single ascending wire range edit used for revision-aware replace. */
-export interface ReplaceEdit {
+interface ReplaceEdit {
   range: { start: number; end: number };
   text: string;
 }
@@ -181,7 +181,7 @@ export const SAMPLE_WORKSPACE: WorkspaceFile[] = [
 ];
 
 /** Neovim config filenames the shell accepts for `configure_document`. */
-export const SUPPORTED_CONFIG_NAMES = ["vimrc", "_vimrc", ".vimrc", "init.vim", "init.lua"] as const;
+const SUPPORTED_CONFIG_NAMES = ["vimrc", "_vimrc", ".vimrc", "init.vim", "init.lua"] as const;
 
 /**
  * Check whether the basename matches a supported Neovim config filename.

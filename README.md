@@ -96,6 +96,15 @@ Agent チャットでは質問・生成・選択書き換え・ワークスペ�
 
 `Ctrl+Shift+I`（macOS は `Cmd+Shift+I`）で、選択範囲または現在の段落を対象にインラインチャットを開きます。編集位置の近くで指示と提案を確認でき、`Escape` で閉じて本文へ戻ります。Vim の `Ctrl+I` はそのまま使えます。エディターでは利用者のVimマッピングがアプリ既定より優先します。`.vimrc`から`nnoremap <Leader>a <Cmd>Marxen palette-ai<CR>`のようにアプリ操作を割り当てられます。アプリ既定のショートカット（保存・クイックオープン・パレット・設定・インライン・AI）は`let g:marxen_default_shortcuts = 0`で無効化し、vimrcだけで定義し直せます。同じvimrcを単体のVimでも使う場合は`if exists(':Marxen')`で囲むと安全です。保存自体は Vim の `:w` が Rust の保存経路に統一されています。
 
+キーボードだけでも操作できます。
+
+- **タブ:** ノーマルモードの `gt` / `gT` で、次と前のタブへ切り替えます。
+- **画面のボタンを文字で選ぶ:** Vimium のように操作できます。ノーマルモードの `Space f`、またはエディターの外での `f` で、見えているボタンや入力欄に文字の目印が出ます。目印の文字を打つと、その操作をします。`Escape` で取り消します。
+- **一覧の移動:** メニュー、コマンドパレット、クイックオープン、エクスプローラー、検索結果、データベースの選択肢では、矢印キーのほかに `Ctrl+N` / `Ctrl+P` が使えます。入力欄の外では `j` / `k` も使えます。
+- **データベース:** 中のボタンやセルでは、キーはデータベースの操作になり、Vim には送られません。`Escape` でエディターに戻ります。
+
+これらの既定キーも、vimrc のマッピングが優先します。`g:marxen_default_shortcuts = 0` で止めることもできます。操作名は `tab-next`、`tab-prev`、`hints` です。
+
 AI の回答は Markdown として表示します。編集の提案は隔離コピーの差分を確認し、承認して文書へ反映します。承認後もファイル保存は別操作です。取消は処理の終了が確認されてから確定します。revision やディスクの競合がある場合は対象範囲を指定し直します。隔離コピーは同一マシンの作業領域であり、OS sandbox ではありません。
 
 実 API への要求や CLI の prompt 送信には利用者の接続設定・認証が必要です。通常の回帰テストはローカル mock を使います。Claude Code の preset は提供しません。
@@ -169,4 +178,4 @@ git push origin v0.1.1
 
 [実装契約](docs/implementation.md)、[文書 IPC](docs/foundation.md)、[AI 接続の検証](https://github.com/staka-devs/marxen/issues/7)、[隔離・承認](docs/isolation.md)、[AnyDR](docs/adr/README.md) を参照してください。
 
-製品コードは Rust / TypeScript とも `domain / application / contracts / infrastructure / presentation` に分けます。内側はユースケースと利用する port を所有し、composition root が具体的な adapter を注入します。[依存方向とメソッド文書の規約](docs/adr/ADR-0103-五層の依存方向とメソッドの文書を検査する.md) に従い、公開・非公開の名前付き関数・メソッド・trait 操作へ Rustdoc / JSDoc を付けます。`npm run architecture:check` は配置・依存・文書の欠落を検査し、`npm run test:bundling` は検査スクリプトの回帰も実行します。
+製品コードは Rust / TypeScript とも `domain / application / contracts / infrastructure / presentation` に分けます。内側はユースケースと利用する port を所有し、composition root が具体的な adapter を注入します。[依存方向とメソッド文書の規約](docs/adr/ADR-0103-五層の依存方向とメソッドの文書を検査する.md) に従い、公開・非公開の名前付き関数・メソッド・trait 操作へ Rustdoc / JSDoc を付けます。`npm run architecture:check` は配置・依存・文書の欠落に加え、[使われない export と重複コード](docs/adr/ADR-0183-使われないexportと重複コードを検査で防ぐ.md) も検査し、`npm run test:bundling` は検査スクリプトの回帰も実行します。

@@ -5,7 +5,7 @@
 // wire notation or null for keys the OS or shell owns.
 
 /** Plain key record mirroring the DOM fields the shell reads. */
-export interface VimKey {
+interface VimKey {
   key: string;
   ctrlKey?: boolean;
   metaKey?: boolean;

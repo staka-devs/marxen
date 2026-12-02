@@ -11,7 +11,7 @@ import remarkMath from "remark-math";
 import type { Nodes, Root as MdastRoot } from "mdast";
 
 /** One styled inline span with the marker ranges around its content. */
-export interface InlineMark {
+interface InlineMark {
   kind: "strong" | "emphasis" | "delete" | "code" | "link";
   /** Whole span including markers, `[from, to)` in the parsed text. */
   from: number;

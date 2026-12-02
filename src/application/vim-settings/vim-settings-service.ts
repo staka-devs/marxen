@@ -10,7 +10,6 @@ import { japaneseTranslator } from "../../domain/localization";
 
 import type { VimConfigRead, VimConfigWrite, VimSettings } from "../../contracts/vim-settings";
 import {
-  defaultVimSettings,
   isLuaConfigPath,
   previewManagedChange,
   validateVimSettings,
@@ -89,13 +88,4 @@ export async function saveRawVimSettings(
   raw: string,
 ): Promise<VimConfigWrite> {
   return gateway.writeRaw(path, expectedFingerprint, raw);
-}
-
-/**
- * Fresh defaults for a config that has no managed block yet.
- *
- * Returns a copy so panel edits never share mutable state.
- */
-export function freshVimSettings(read: VimConfigRead): VimSettings {
-  return read.managedError ? defaultVimSettings() : read.settings;
 }

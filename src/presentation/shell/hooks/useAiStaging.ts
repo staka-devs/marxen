@@ -53,7 +53,7 @@ export interface AiChange {
 }
 
 /** Injected ports for AI review and inline flow. */
-export interface AiStagingArgs {
+interface AiStagingArgs {
   /** True on desktop; the browser demo never stages. */
   desktop: boolean;
   /** Surface a notice without importing shell state. */
@@ -67,7 +67,7 @@ export interface AiStagingArgs {
 }
 
 /** AI staging state and review operations. */
-export interface AiStaging {
+interface AiStaging {
   /** Whether the AI scope dismissal is active for the current document. */
   aiDismissed: boolean;
   /** Dismiss or restore the AI scope for the current document. */
@@ -721,7 +721,4 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
     rejectStaging,
   };
 }
-
-/** Return type of the AI staging hook for shell composition. */
-export type AiStagingHandle = ReturnType<typeof useAiStaging>;
 

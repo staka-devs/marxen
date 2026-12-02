@@ -106,8 +106,8 @@ import { useVimEditing } from "./hooks/useVimEditing";
 import { useWorkspace } from "./hooks/useWorkspace";
 import { useImageAttachments } from "./hooks/useImageAttachments";
 import { useAiStaging } from "./hooks/useAiStaging";
-
-export type { ViewMode, NavBasis, SideView } from "./shellView";
+import { showHints } from "../ui/hints";
+import { movedIndex } from "../ui/list-keys";
 
 /**
  * Injected shell dependencies from the composition root.
@@ -115,7 +115,7 @@ export type { ViewMode, NavBasis, SideView } from "./shellView";
  * All native transports arrive via these narrow ports so the shell never
  * imports infrastructure directly; tests inject fakes for the same surface.
  */
-export interface WorkspaceShellProps {
+interface WorkspaceShellProps {
   languagePreference?: import("../../contracts/language").LanguagePreference;
   /** Select and persist the active presentation language without remounting the workspace. */
   onLanguagePreference?: (preference: import("../../contracts/language").LanguagePreference) => void;
@@ -499,7 +499,6 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
   /** Restore the composer after managing its view-only preferences. */
   const closeAiVisibility = useCallback(() => setAiVisibilityOpen(false), []);
 
-
   const [preferences, setPreferences] = useState(() => {
     try {
       return editorPreferencesStore?.load() ?? { ...DEFAULT_EDITOR_PREFERENCES };
@@ -806,11 +805,29 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
       "help-keys": () => setHelpOpen(true),
       /** Convert the active note to PDF with the configured pandoc command. */
       "file-export-pdf": () => void exportPdf(),
+      /** Activate the next tab, wrapping to the first. */
+      "tab-next": () => stepTab(1),
+      /** Activate the previous tab, wrapping to the last. */
+      "tab-prev": () => stepTab(-1),
+      /** Label every visible control with letters, as Vimium does. */
+      hints: () => { showHints(); },
     },
     /** Reflect existing state owners in checked menu choices. */
     checked: (id) => id.startsWith("view-") && ["live", "source", "read", "split"].includes(id.slice(5)) ? effectiveViewMode === id.slice(5)
       : id.startsWith("nav-") ? navBasis === id.slice(4) : id === "palette-ai" ? showAi : id === "palette-raw" ? showRaw : undefined,
   });
+  /** Activate a tab and give its editor focus. */
+  function selectTab(id: string) {
+    session.setActiveId(id);
+    const path = session.docsRef.current[id]?.path;
+    if (path) setEditorFocus((previous) => ({ path, sequence: (previous?.sequence ?? 0) + 1 }));
+  }
+  /** Activate the tab `step` places away from the active one, wrapping around. */
+  function stepTab(step: 1 | -1) {
+    const tabs = session.tabs;
+    const id = tabs[movedIndex(step, tabs.indexOf(session.activeRef.current ?? ""), tabs.length)];
+    if (id) selectTab(id);
+  }
   /** Capture a tree row in the current native workspace session. */
   function treeTarget(node: TreeNode, scope?: RootScope) { return workspace.targetFor(node.path, node.directory, node.kind, scope); }
   /** Use the same invocation guards for captured tree contexts and the top menus. */
@@ -832,6 +849,12 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
     /** Route only implemented workbench shortcuts, respecting IME, dialogs and form inputs. */
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
+      // Vimium's `f` outside the editor and text fields; inside the editor `f` stays Vim's.
+      if (!mod && !event.altKey && event.key === "f" && !event.isComposing && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('[role="dialog"],input,textarea,select,.cm-editor'))) {
+        event.preventDefault();
+        void workbench.run("hints");
+        return;
+      }
       if (!mod || event.isComposing || event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="dialog"],input,textarea,select'))) return;
       const key = event.key.toLowerCase();
       const id = key === "p" ? (event.shiftKey ? "palette-open" : "palette-quickopen") : key === "f" && !event.shiftKey ? "find-file" : key === "s" ? "file-save" : key === "," ? "palette-settings" : key === "i" && event.shiftKey ? "inline-chat" : key === "i" && event.altKey ? "palette-ai" : null;
@@ -902,7 +925,6 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
 
   // Exact AI scope, staging refs, and proposal intake live in useAiStaging
   // with the application staging service and generation fencing.
-
 
   return (
     <div data-theme={theme} data-testid="workspace-shell" style={{ "--editor-font-size": `${preferences.fontSize}px`, "--editor-line-height": preferences.lineHeight } as CSSProperties} className="marxen-workspace relative flex h-dvh flex-col overflow-hidden bg-background text-foreground">
@@ -1033,7 +1055,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
       <div className="relative flex min-w-0 flex-1 flex-col">
         <header className="marxen-editor-header flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card pr-2">
           <div className="min-w-0 flex-1">
-            <Tabs tabs={tabItems} activeId={activeId} onSelect={(id) => { session.setActiveId(id); const path = session.docsRef.current[id]?.path; if (path) setEditorFocus((previous) => ({ path, sequence: (previous?.sequence ?? 0) + 1 })); }} onClose={(id) => void session.closeTab(id)} />
+            <Tabs tabs={tabItems} activeId={activeId} onSelect={selectTab} onClose={(id) => void session.closeTab(id)} />
           </div>
           {desktop && <button type="button" aria-label={t("チャットを切り替える")} aria-pressed={showAi} title={t("チャット (Ctrl+Alt+I)")} onClick={() => setShowAi((value) => !value)} className={`rounded-sm p-1.5 hover:bg-muted ${showAi ? "text-foreground" : "text-muted-foreground"}`}><MessageSquare size={16} aria-hidden="true" /></button>}
           <button
@@ -1502,17 +1524,4 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 

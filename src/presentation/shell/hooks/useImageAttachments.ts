@@ -26,7 +26,7 @@ import type { DocumentSession } from "./useDocumentSession";
 import type { VimEditing } from "./useVimEditing";
 
 /** Injected ports for image attachments. */
-export interface ImageAttachmentsArgs {
+interface ImageAttachmentsArgs {
   /** True on desktop; the browser demo disables drops and pastes. */
   desktop: boolean;
   roots?: WorkspaceInfo[];
@@ -49,7 +49,7 @@ export interface ImageAttachmentsArgs {
 }
 
 /** Image attachment operations and preview resolvers. */
-export interface ImageAttachments {
+interface ImageAttachments {
   /** Create an abort-aware resolver bound to one document ID. */
   makeImageResolver: (documentId: string) => ImageResolver;
   /** Shared resolver for live, read, and split previews. */
@@ -360,7 +360,4 @@ export function useImageAttachments(args: ImageAttachmentsArgs): ImageAttachment
     invalidateCache,
   };
 }
-
-/** Return type of the image attachments hook for shell composition. */
-export type ImageAttachmentsHandle = ReturnType<typeof useImageAttachments>;
 

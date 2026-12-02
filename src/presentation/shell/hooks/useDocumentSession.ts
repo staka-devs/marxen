@@ -23,7 +23,7 @@ import type { ClipboardGateway, DialogGateway, DocumentGateway, EditorAction, Wo
 import type { NoticeKind } from "../../workspace/Notifications";
 
 /** Injected ports for the document session. */
-export interface DocumentSessionArgs {
+interface DocumentSessionArgs {
   /** True on desktop; the browser demo stays read-only over static samples. */
   desktop: boolean;
   /** Raw registry gateway, or undefined when the transport is unavailable. */

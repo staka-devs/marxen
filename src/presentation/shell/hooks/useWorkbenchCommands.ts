@@ -42,7 +42,8 @@ const DEFINITIONS: Array<[string, WorkbenchMenu, LabelKey, string?]> = [
   ["palette-quickopen", "go", "クイックオープン", "Ctrl/Cmd+P"], ["nav-display", "go", "表示行"], ["nav-source", "go", "Vim の移動"],
   ["inline-chat", "go", "インラインチャット", "Ctrl/Cmd+Shift+I"], ["palette-recovery", "go", "復旧一覧"],
   ["palette-open", "help", "コマンドパレット", "Ctrl/Cmd+Shift+P"], ["help-keys", "help", "キーボードショートカット"],
-  ["tree-open", "go", "開く"],
+  ["tree-open", "go", "開く"], ["tab-next", "go", "次のタブ", "gt"], ["tab-prev", "go", "前のタブ", "gT"],
+  ["hints", "go", "画面の操作を文字で選ぶ", "Space f / f"],
 ];
 const MENU_LABELS: Record<WorkbenchMenu, LabelKey> = { file: "ファイル", edit: "編集", selection: "選択", view: "表示", go: "移動", help: "ヘルプ" };
 const PALETTE_LABELS: Record<string, LabelKey> = {
@@ -130,6 +131,7 @@ export function useWorkbenchCommands(args: Args) {
     if (id === "palette-raw") enabled = !!doc && (!desktop || native);
     if (["view-live", "view-source", "view-read", "view-split", "nav-display", "nav-source"].includes(id)) enabled = !!doc && (id === "view-source" || id.startsWith("nav-") || doc.path === null || /\.(md|markdown)$/i.test(doc.path));
     if (id === "file-close") enabled = native && !!session.activeRef.current;
+    if (id === "tab-next" || id === "tab-prev") { enabled = session.tabs.length > 1; reason = "切り替えるタブがありません。"; }
     if (id === "palette-ai" || id === "palette-recovery") enabled = native;
     if (id.startsWith("edit-") && id !== "edit-find") {
       enabled = editorReady && (id === "edit-copy" || !!current?.presentation.editable) && (!["edit-copy", "edit-cut"].includes(id) || selected);

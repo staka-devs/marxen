@@ -2,13 +2,13 @@ import type { DocumentSnapshot, SearchMatch, SearchOptions, SearchReplacePlan, T
 import type { WorkspaceGateway } from "../ports";
 
 /** Revision-bound edit capability consumed by the search replacement workflow. */
-export interface SearchEditPort {
+interface SearchEditPort {
   /** Serialize an edit and recheck its lifecycle guard immediately before sending it. */
   applyEdits(request: SaveRequest, edits: TextEdit[], current: () => boolean): Promise<DocumentSnapshot>;
 }
 
 /** One replacement run over a captured, complete native result set. */
-export interface ReplacementRun {
+interface ReplacementRun {
   root: string;
   query: string;
   options: SearchOptions;
@@ -26,7 +26,7 @@ export interface ReplacementRun {
 }
 
 /** Successful edits before a failure or context cancellation; buffers remain unsaved. */
-export interface ReplacementOutcome {
+interface ReplacementOutcome {
   count: number;
   files: number;
   cancelled: boolean;

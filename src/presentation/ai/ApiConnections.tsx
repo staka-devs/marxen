@@ -25,7 +25,7 @@ function protocolChoices(t: Translator) {
   ];
 }
 
-export interface ApiConnectionDialogProps {
+interface ApiConnectionDialogProps {
   /** Draft being added or edited; the ID is already minted by the owner. */
   initial: ApiConnection;
   /** True when registering a new connection rather than editing a saved one. */
@@ -45,7 +45,7 @@ export interface ApiConnectionDialogProps {
  * save, so cancelling never orphans a credential. Saved connections manage
  * their OS-store credential immediately by connection ID.
  */
-export function ApiConnectionDialog({ initial, isNew, connectionGateway, onSave, onClose }: ApiConnectionDialogProps) {
+function ApiConnectionDialog({ initial, isNew, connectionGateway, onSave, onClose }: ApiConnectionDialogProps) {
   const { t, message } = useI18n();
   const [name, setName] = useState(initial.name);
   const [protocol, setProtocol] = useState<ApiProtocol>(initial.protocol);
@@ -340,7 +340,7 @@ export interface ApiConnectionControls extends ApiConnectionSelection {
   onRetryDeleteCredential?: () => void;
 }
 
-export interface ApiConnectionSettingsProps extends ApiConnectionControls {
+interface ApiConnectionSettingsProps extends ApiConnectionControls {
   /** Fence connection switching while a run owns the shared staging slot. */
   disabled?: boolean;
 }

@@ -21,7 +21,7 @@ import type { NavBasis } from "../shellView";
 import type { DocumentSession } from "./useDocumentSession";
 
 /** Injected ports for Vim key routing. */
-export interface VimEditingArgs {
+interface VimEditingArgs {
   /** True on desktop; the browser demo ignores editor keys. */
   desktop: boolean;
   /** Cursor motion basis for display-basis arrow handling. */
@@ -318,7 +318,8 @@ export function useVimEditing(args: VimEditingArgs): VimEditing {
       if (native.isComposing || event.key === "Process" || native.keyCode === 229) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest(".cm-content") && (event.key === "ContextMenu" || event.key === "Menu" || (event.key === "F10" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey))) return;
-      if (target?.closest("input,textarea,select,[role=\"dialog\"]")) return;
+      // Widgets that own their keys (a working database) are used with the keyboard directly.
+      if (target?.closest("input,textarea,select,[role=\"dialog\"],[data-own-keys]")) return;
       const id = activeRef.current;
       if (!id) return;
       if (event.key.toLowerCase() === "v" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
@@ -425,7 +426,4 @@ export function useVimEditing(args: VimEditingArgs): VimEditing {
     guiAtSelection,
   };
 }
-
-/** Return type of the Vim editing hook for sibling hook composition. */
-export type VimEditingHandle = ReturnType<typeof useVimEditing>;
 

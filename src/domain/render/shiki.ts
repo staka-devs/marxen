@@ -77,7 +77,7 @@ const ALIASES: Record<string, string> = {
 };
 
 /** Bundled language id for a fence name, or null when it has none. */
-export function shikiLanguage(name: string): string | null {
+function shikiLanguage(name: string): string | null {
   const normalized = name.trim().toLowerCase();
   const id = ALIASES[normalized] ?? normalized;
   return LANGUAGES.has(id) ? id : null;
