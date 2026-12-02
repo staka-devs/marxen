@@ -1035,7 +1035,26 @@ export const japaneseMessages = {
   "列のメニュー": "列のメニュー",
   "ボードの列": "ボードの列",
   "カレンダーの日付": "カレンダーの日付",
-  "もう一度押すと削除します": "もう一度押すと削除します"
+  "もう一度押すと削除します": "もう一度押すと削除します",
+  "セレクト": "セレクト",
+  "マルチセレクト": "マルチセレクト",
+  "URL": "URL",
+  "メール": "メール",
+  "電話": "電話",
+  "と等しい": "と等しい",
+  "と等しくない": "と等しくない",
+  "を含む": "を含む",
+  "より大きい": "より大きい",
+  "より小さい": "より小さい",
+  "選択肢を検索または作成": "選択肢を検索または作成",
+  "「{{value0}}」を作成": "「{{value0}}」を作成",
+  "列": "列",
+  "条件": "条件",
+  "値（空なら空欄の行）": "値（空なら空欄の行）",
+  "解除": "解除",
+  "絞り込み": "絞り込み",
+  "{{value0}} 件非表示": "{{value0}} 件非表示",
+  "行を開く": "行を開く"
 } as const;
 
 /** Complete English catalog checked against every Japanese key. */
@@ -2075,7 +2094,26 @@ export const englishMessages = {
   "列のメニュー": "Column menu",
   "ボードの列": "Board column",
   "カレンダーの日付": "Calendar date",
-  "もう一度押すと削除します": "Press again to delete"
+  "もう一度押すと削除します": "Press again to delete",
+  "セレクト": "Select",
+  "マルチセレクト": "Multi-select",
+  "URL": "URL",
+  "メール": "Email",
+  "電話": "Phone",
+  "と等しい": "is",
+  "と等しくない": "is not",
+  "を含む": "contains",
+  "より大きい": "is greater than",
+  "より小さい": "is less than",
+  "選択肢を検索または作成": "Search or create an option",
+  "「{{value0}}」を作成": "Create \"{{value0}}\"",
+  "列": "Column",
+  "条件": "Condition",
+  "値（空なら空欄の行）": "Value (empty matches blank cells)",
+  "解除": "Clear",
+  "絞り込み": "Filter",
+  "{{value0}} 件非表示": "{{value0}} hidden",
+  "行を開く": "Open row"
 } satisfies Record<keyof typeof japaneseMessages, string>;
 
 /** Regional overlays reviewed per message; all other keys use standard Japanese. */

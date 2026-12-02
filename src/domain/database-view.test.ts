@@ -1,6 +1,39 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseTable } from "../contracts/contracts";
-import { columnKind, dateColumn, groupColumn, groupRows, initialMonth, isChecked, monthGrid, shiftMonth, titleColumn, visibleRows } from "./database-view";
+import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, optionColor, OPTION_COLORS, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
+
+describe("select properties", () => {
+  const tagged: DatabaseTable = {
+    columns: [
+      { name: "名前", editable: true, kind: "TEXT" },
+      { name: "優先度", editable: true, kind: "TEXT_SELECT" },
+      { name: "タグ", editable: true, kind: "TEXT_MULTI_SELECT" },
+      { name: "メモ", editable: true, kind: "TEXT" },
+      { name: "リンク", editable: true, kind: "TEXT_URL" },
+    ],
+    rows: [
+      { id: "1", path: null, cells: { 名前: "a", 優先度: "高", タグ: "仕事, 急ぎ" } },
+      { id: "2", path: null, cells: { 名前: "b", 優先度: "低", タグ: "急ぎ,家" } },
+    ],
+    truncated: false,
+  };
+
+  it("types select columns, lists their options and colors them stably", () => {
+    expect(tagged.columns.map((column) => columnKind(column, tagged.rows))).toEqual(["text", "select", "multiSelect", "text", "url"]);
+    expect(columnKind({ name: "x", editable: true, kind: "STATUS" }, [])).toBe("select");
+    expect(splitValues(" 仕事 , ,急ぎ ")).toEqual(["仕事", "急ぎ"]);
+    expect(columnOptions(tagged, "タグ")).toEqual(["仕事", "急ぎ", "家"]);
+    expect(optionColor("急ぎ")).toBe(optionColor("急ぎ"));
+    expect(OPTION_COLORS).toContain(optionColor("仕事"));
+  });
+
+  it("groups boards by select columns before text columns", () => {
+    expect(groupColumns(tagged)).toEqual(["優先度", "メモ"]);
+    expect(groupColumn(tagged)).toBe("優先度");
+    expect(groupColumn(tagged, "メモ")).toBe("メモ");
+    expect(groupColumn(tagged, "タグ")).toBe("優先度");
+  });
+});
 
 const table: DatabaseTable = {
   columns: [

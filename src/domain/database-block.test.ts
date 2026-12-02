@@ -29,6 +29,7 @@ describe("parseDatabaseBlock", () => {
       options: { view: "calendar", date: "期限", sort: "期限 desc", filter: "状態 != 完了" },
     });
     expect(parseDatabaseBlock("folder: .\nview: pie")).toMatchObject({ options: { view: "table" } });
+    expect(parseDatabaseBlock("folder: .\nhide: 期限 , メモ,")).toMatchObject({ options: { hide: ["期限", "メモ"] } });
   });
 
   it("rejects missing, doubled or non-database sources", () => {

@@ -1,17 +1,19 @@
 // Database views for fenced `database` blocks (presentation).
 //
 // Notion-style views over one source: table, board, gallery, list and
-// calendar, switched with tabs, with search and typed cells. Built with DOM
-// APIs only (no HTML strings from data). Rows come from the injected viewer,
-// which the shell binds to one document; without a viewer (browser demo) the
-// block shows its source. With `save`, view settings chosen in the UI (tab,
-// sort, board and calendar columns) are written back into the block, so the
-// block's text never needs to be edited by hand.
+// calendar, switched with tabs, with search, a filter, hidden properties,
+// typed cells (including colored select and multi-select options) and a row
+// panel that edits every property from any view. Built with DOM APIs only (no
+// HTML strings from data). Rows come from the injected viewer, which the shell
+// binds to one document; without a viewer (browser demo) the block shows its
+// source. With `save`, view settings chosen in the UI (tab, sort, filter,
+// hidden properties, board and calendar columns) are written back into the
+// block, so the block's text never needs to be edited by hand.
 
 import type { DatabaseEdit, DatabaseSource, DatabaseTable } from "../../contracts/contracts";
 import type { LabelKey, Translator } from "../../contracts/localization";
 import { DATABASE_VIEWS, parseDatabaseBlock, type DatabaseOptionUpdate, type DatabaseOptions, type DatabaseViewKind } from "../../domain/database-block";
-import { columnKind, dateColumn, groupColumn, groupRows, initialMonth, isChecked, monthGrid, shiftMonth, titleColumn, visibleRows, type ColumnKind } from "../../domain/database-view";
+import { COLUMN_KINDS, columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, optionColor, shiftMonth, splitValues, titleColumn, visibleRows, type ColumnKind } from "../../domain/database-view";
 import { japaneseTranslator } from "../../domain/localization";
 
 /** Document-bound access to database views. */
@@ -25,7 +27,8 @@ export interface DatabaseViewer {
 }
 
 const VIEW_LABELS: Record<DatabaseViewKind, LabelKey> = { table: "表", board: "ボード", gallery: "ギャラリー", list: "リスト", calendar: "カレンダー" };
-const KIND_LABELS: Record<ColumnKind, LabelKey> = { text: "テキスト", number: "数値", date: "日付", checkbox: "チェック" };
+const KIND_LABELS: Record<ColumnKind, LabelKey> = { text: "テキスト", number: "数値", select: "セレクト", multiSelect: "マルチセレクト", date: "日付", checkbox: "チェック", url: "URL", email: "メール", phone: "電話" };
+const FILTER_LABELS: ReadonlyArray<[string, LabelKey]> = [["=", "と等しい"], ["!=", "と等しくない"], ["~", "を含む"], [">", "より大きい"], ["<", "より小さい"]];
 const ROW_MIME = "application/x-marxen-row";
 
 /** Create an element with a class and optional text. */
@@ -52,6 +55,13 @@ function select(label: string, values: ReadonlyArray<[string, string]>, current:
   for (const [value, text] of values) element.append(Object.assign(node("option", "", text), { value }));
   element.value = current;
   element.addEventListener("change", () => onChange(element.value));
+  return element;
+}
+
+/** A colored option pill, as Notion draws select values. */
+function pill(value: string): HTMLSpanElement {
+  const element = node("span", "marxen-option", value);
+  element.dataset.color = optionColor(value);
   return element;
 }
 
@@ -86,6 +96,8 @@ interface View {
   /** Calendar month `YYYY-MM`, set on first calendar draw. */
   month?: string;
   table?: DatabaseTable;
+  /** Row shown in the row panel; it stays open across redraws. */
+  openRow?: string;
   /** Write chosen view settings back into the block; absent in read-only previews. */
   save?: (update: DatabaseOptionUpdate) => void;
 }
@@ -94,35 +106,62 @@ interface View {
 function setOptions(view: View, update: DatabaseOptionUpdate): void {
   for (const [key, value] of Object.entries(update) as Array<[keyof DatabaseOptionUpdate, string | null]>) {
     if (key === "view") view.kind = (value as DatabaseViewKind | null) ?? "table";
+    else if (key === "hide") view.options.hide = value ? splitValues(value) : undefined;
     else view.options[key] = value || undefined;
   }
   view.save?.(update);
 }
 
+/** Selector for the editor of one cell in the grid or in the row panel. */
+function cellSelector(place: string, row: string, column: string): string {
+  return `[data-place="${place}"][data-row="${CSS.escape(row)}"][data-column="${CSS.escape(column)}"]`;
+}
+
 /**
  * Run an edit, then redraw. The cell that has focus when the rows come back
- * keeps focus and any text typed into it meanwhile; `focusNewRow` instead
- * focuses the first cell of the row the edit added.
+ * keeps focus and any text typed into it meanwhile.
  */
-async function apply(view: View, edit: DatabaseEdit, focusNewRow = false): Promise<void> {
-  const before = new Set(view.table?.rows.map((row) => row.id));
+async function apply(view: View, edit: DatabaseEdit): Promise<void> {
   try {
     const table = await view.viewer.edit(view.source, edit);
     if (view.signal?.aborted || !view.container.isConnected) return;
-    const active = document.activeElement;
-    const typing = active instanceof HTMLInputElement && view.container.contains(active) && active.dataset.row ? { row: active.dataset.row, column: active.dataset.column ?? "", value: active.value, at: active.type === "text" ? active.selectionStart : null } : null;
-    draw(view, table);
-    const added = focusNewRow ? table.rows.find((row) => !before.has(row.id)) : undefined;
-    if (added) {
-      view.container.querySelector<HTMLInputElement>(`input[data-row="${CSS.escape(added.id)}"]`)?.focus();
-      return;
+    redraw(view, table);
+  } catch (cause) {
+    if (view.signal?.aborted) return;
+    showError(view, view.t("データベースを更新できません。{{value0}}", { value0: failure(cause) }));
+  }
+}
+
+/** Draw fresh rows, carrying focus and in-progress text from the old cell to its new copy. */
+function redraw(view: View, table: DatabaseTable): void {
+  const active = document.activeElement;
+  const focused = active instanceof HTMLElement && view.container.contains(active) && active.dataset.row ? active : null;
+  const typing = focused instanceof HTMLInputElement && focused.type !== "checkbox" ? { value: focused.value, at: focused.type === "text" ? focused.selectionStart : null } : null;
+  draw(view, table);
+  if (!focused) return;
+  const again = view.container.querySelector<HTMLElement>(cellSelector(focused.dataset.place ?? "", focused.dataset.row ?? "", focused.dataset.column ?? ""));
+  if (!again) return;
+  if (typing && again instanceof HTMLInputElement) again.value = typing.value;
+  again.focus();
+  if (typing?.at != null && again instanceof HTMLInputElement) again.setSelectionRange(typing.at, typing.at);
+}
+
+/**
+ * Add a row with some cells already set (a board lane's value), then start
+ * editing it: its first cell in the table, the row panel in other views.
+ */
+async function addRow(view: View, cells: Record<string, string> = {}): Promise<void> {
+  const before = new Set(view.table?.rows.map((row) => row.id));
+  try {
+    let table = await view.viewer.edit(view.source, { kind: "addRow" });
+    const added = table.rows.find((row) => !before.has(row.id));
+    for (const [column, value] of Object.entries(cells)) {
+      if (added && value) table = await view.viewer.edit(view.source, { kind: "setCell", id: added.id, column, value });
     }
-    if (!typing) return;
-    const input = view.container.querySelector<HTMLInputElement>(`input[data-row="${CSS.escape(typing.row)}"][data-column="${CSS.escape(typing.column)}"]`);
-    if (!input) return;
-    if (input.type !== "checkbox") input.value = typing.value;
-    input.focus();
-    if (typing.at !== null) input.setSelectionRange(typing.at, typing.at);
+    if (view.signal?.aborted || !view.container.isConnected) return;
+    if (added && view.kind !== "table") view.openRow = added.id;
+    draw(view, table);
+    if (added) view.container.querySelector<HTMLElement>(`[data-place="${view.kind === "table" ? "grid" : "panel"}"][data-row="${CSS.escape(added.id)}"]`)?.focus();
   } catch (cause) {
     if (view.signal?.aborted) return;
     showError(view, view.t("データベースを更新できません。{{value0}}", { value0: failure(cause) }));
@@ -148,10 +187,10 @@ function checkboxValue(view: View, checked: boolean): string {
  * cell, Enter / Shift+Enter to the same column one row down or up. Leaving
  * the edge blurs the cell, which commits it.
  */
-function moveFocus(view: View, from: HTMLInputElement, step: "left" | "right" | "up" | "down"): void {
-  const cells = [...view.container.querySelectorAll<HTMLInputElement>("table input[data-row]")];
+function moveFocus(view: View, from: HTMLElement, step: "left" | "right" | "up" | "down"): void {
+  const cells = [...view.container.querySelectorAll<HTMLElement>('table [data-place="grid"][data-row]')];
   const index = cells.indexOf(from);
-  let target: HTMLInputElement | undefined;
+  let target: HTMLElement | undefined;
   if (step === "left" || step === "right") target = cells[index + (step === "right" ? 1 : -1)];
   else {
     const rows = [...new Set(cells.map((cell) => cell.dataset.row))];
@@ -160,17 +199,132 @@ function moveFocus(view: View, from: HTMLInputElement, step: "left" | "right" | 
   }
   if (target) {
     target.focus();
-    if (target.type === "text") target.select();
+    if (target instanceof HTMLInputElement && target.type === "text") target.select();
   } else from.blur();
 }
 
-/** One typed cell editor; changes commit on blur, Escape restores the stored value. */
-function cellInput(view: View, table: DatabaseTable, rowIndex: number, column: string, kind: ColumnKind): HTMLInputElement {
+/** Tab and Enter move between grid cells; the row panel keeps the browser's own Tab order. */
+function navigate(view: View, element: HTMLElement, event: KeyboardEvent): void {
+  if (element.dataset.place !== "grid" || event.isComposing) return;
+  if (event.key === "Tab" || (event.key === "Enter" && !(element instanceof HTMLInputElement && element.type === "checkbox") && !(element instanceof HTMLButtonElement))) {
+    event.preventDefault();
+    moveFocus(view, element, event.key === "Tab" ? (event.shiftKey ? "left" : "right") : event.shiftKey ? "up" : "down");
+  }
+}
+
+/**
+ * Pick options for a select or multi-select cell from a list under it, as in
+ * Notion: type to filter or create an option (commas are not allowed in one),
+ * click or Enter to choose. A select commits at once; a multi-select commits
+ * the chosen set when the list closes (Escape, a click outside, Enter on
+ * nothing new).
+ */
+function optionPicker(view: View, table: DatabaseTable, anchor: HTMLElement, rowId: string, column: string, multi: boolean): void {
+  const { t } = view;
+  view.container.querySelector(".marxen-option-picker")?.remove();
+  const row = table.rows.find((item) => item.id === rowId);
+  if (!row) return;
+  const stored = row.cells[column] ?? "";
+  const chosen = new Set(multi ? splitValues(stored) : stored ? [stored] : []);
+  const picker = node("div", "marxen-option-picker");
+  picker.setAttribute("role", "listbox");
+  const box = anchor.getBoundingClientRect();
+  // Fixed position escapes the table's horizontal scroll box, which would clip the list.
+  picker.style.left = `${Math.round(box.left)}px`;
+  picker.style.top = `${Math.round(box.bottom + 2)}px`;
+  const query = node("input", "marxen-database-input");
+  query.placeholder = t("選択肢を検索または作成");
+  query.setAttribute("aria-label", t("選択肢を検索または作成"));
+  const list = node("div", "marxen-option-list");
+  let active = 0;
+  /** Commit the chosen set for a multi-select and close the list. */
+  const close = (commit: boolean) => {
+    document.removeEventListener("mousedown", outside, true);
+    picker.remove();
+    const value = [...chosen].join(", ");
+    if (commit && multi && value !== splitValues(stored).join(", ")) void apply(view, { kind: "setCell", id: rowId, column, value });
+    else anchor.focus();
+  };
+  /** Close (committing) when a press lands outside the list. */
+  const outside = (event: MouseEvent) => { if (!picker.contains(event.target as Node)) close(true); };
+  /** Choose or unchoose one option. */
+  const choose = (option: string) => {
+    if (multi) {
+      if (chosen.has(option)) chosen.delete(option);
+      else chosen.add(option);
+      query.value = "";
+      render();
+      query.focus();
+      return;
+    }
+    document.removeEventListener("mousedown", outside, true);
+    picker.remove();
+    const value = stored === option ? "" : option;
+    if (value !== stored) void apply(view, { kind: "setCell", id: rowId, column, value });
+  };
+  /** List matching options, the chosen ones marked, plus a create entry for new text. */
+  const render = () => {
+    const typed = query.value.replace(/,/g, " ").trim();
+    const options = [...new Set([...columnOptions(table, column), ...chosen])].filter((option) => option.toLowerCase().includes(typed.toLowerCase()));
+    const entries: Array<[string, HTMLElement]> = options.map((option) => [option, pill(option)]);
+    if (typed && !options.includes(typed)) entries.push([typed, Object.assign(node("span", "marxen-option-create"), { textContent: t("「{{value0}}」を作成", { value0: typed }) })]);
+    active = Math.min(active, Math.max(entries.length - 1, 0));
+    list.replaceChildren(...entries.map(([option, label], index) => {
+      const item = button("marxen-option-item", "", () => choose(option));
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(chosen.has(option)));
+      item.dataset.active = String(index === active);
+      item.tabIndex = -1;
+      item.append(label);
+      if (chosen.has(option)) item.append(node("span", "marxen-option-check", "✓"));
+      return item;
+    }));
+  };
+  query.addEventListener("input", () => { active = 0; render(); });
+  query.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    const items = [...list.children] as HTMLButtonElement[];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      active = (active + (event.key === "ArrowDown" ? 1 : items.length - 1)) % Math.max(items.length, 1);
+      render();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (items[active] && (query.value.trim() || !multi)) items[active].click();
+      else close(true);
+    } else if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      close(true);
+    }
+  });
+  picker.append(query, list);
+  view.container.append(picker);
+  render();
+  query.focus();
+  document.addEventListener("mousedown", outside, true);
+}
+
+/**
+ * One typed editor for a cell, in the grid (`place` "grid") or the row panel.
+ * Text-like inputs commit on blur and Escape restores the stored value;
+ * selects open the option list.
+ */
+function cellEditor(view: View, table: DatabaseTable, rowIndex: number, column: string, kind: ColumnKind, place: "grid" | "panel"): HTMLElement {
   const row = table.rows[rowIndex];
   const stored = row.cells[column] ?? "";
+  if (kind === "select" || kind === "multiSelect") {
+    const cell = button("marxen-database-select-cell", "", () => optionPicker(view, table, cell, row.id, column, kind === "multiSelect"));
+    cell.append(...(kind === "select" ? (stored ? [stored] : []) : splitValues(stored)).map(pill));
+    Object.assign(cell.dataset, { row: row.id, column, place });
+    cell.setAttribute("aria-label", `${column} ${rowIndex + 1}`);
+    cell.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") return;
+      navigate(view, cell, event);
+    });
+    return cell;
+  }
   const input = node("input", "marxen-database-input");
-  input.dataset.row = row.id;
-  input.dataset.column = column;
+  Object.assign(input.dataset, { row: row.id, column, place });
   input.setAttribute("aria-label", `${column} ${rowIndex + 1}`);
   /** Send the value when it changed. */
   const commit = (value: string) => { if (value !== stored) void apply(view, { kind: "setCell", id: row.id, column, value }); };
@@ -179,10 +333,7 @@ function cellInput(view: View, table: DatabaseTable, rowIndex: number, column: s
     if (event.key === "Escape") {
       if (input.type !== "checkbox") input.value = stored;
       input.blur();
-    } else if (event.key === "Tab" || (event.key === "Enter" && input.type !== "checkbox")) {
-      event.preventDefault();
-      moveFocus(view, input, event.key === "Tab" ? (event.shiftKey ? "left" : "right") : event.shiftKey ? "up" : "down");
-    }
+    } else navigate(view, input, event);
   });
   if (kind === "checkbox") {
     input.type = "checkbox";
@@ -190,7 +341,7 @@ function cellInput(view: View, table: DatabaseTable, rowIndex: number, column: s
     input.addEventListener("change", () => commit(checkboxValue(view, input.checked)));
     return input;
   }
-  input.type = kind === "number" ? "number" : kind === "date" ? "date" : "text";
+  input.type = { number: "number", date: "date", url: "url", email: "email", phone: "tel" }[kind as string] ?? "text";
   input.value = kind === "date" ? stored.slice(0, 10) : stored;
   input.addEventListener("change", () => commit(input.value));
   return input;
@@ -203,6 +354,7 @@ function cellInput(view: View, table: DatabaseTable, rowIndex: number, column: s
 function openPanel(view: View, id: string): HTMLElement | null {
   const current = view.container.querySelector<HTMLElement>(".marxen-database-popover");
   current?.remove();
+  if (current?.dataset.panel?.startsWith("row:")) view.openRow = undefined;
   if (current?.dataset.panel === id) return null;
   const panel = node("div", "marxen-database-popover");
   panel.dataset.panel = id;
@@ -218,7 +370,7 @@ function columnForm(view: View): void {
   const name = node("input", "marxen-database-input marxen-database-new-column");
   name.placeholder = t("新しい列の名前");
   name.setAttribute("aria-label", t("新しい列の名前"));
-  const kind = select(t("列の種類"), Object.entries(KIND_LABELS).map(([value, label]) => [value, t(label)]), "text", () => name.focus());
+  const kind = select(t("列の種類"), COLUMN_KINDS.map((value) => [value, t(KIND_LABELS[value])]), "text", () => name.focus());
   if (view.source.kind === "folder") kind.hidden = true;
   /** Add the column when it has a name. */
   const add = () => { if (name.value.trim()) void apply(view, { kind: "addColumn", name: name.value.trim(), columnType: kind.value }); };
@@ -231,13 +383,16 @@ function columnForm(view: View): void {
   name.focus();
 }
 
-/** Options naming `from` now name `to`, so a renamed column keeps its sort, board and calendar role. */
+/** Options naming `from` now name `to`, so a renamed column keeps its sort, filter, board, calendar and hidden roles. */
 function renamedOptions(view: View, from: string, to: string): DatabaseOptionUpdate {
   const update: DatabaseOptionUpdate = {};
   const sort = /^\s*(.+?)(\s+(?:asc|desc))?\s*$/i.exec(view.options.sort ?? "");
   if (sort?.[1] === from) update.sort = `${to}${sort[2] ?? ""}`;
+  const filter = /^\s*(.+?)(\s*(?:!=|=|~|>=|<=|>|<).*)$/.exec(view.options.filter ?? "");
+  if (filter?.[1] === from) update.filter = `${to}${filter[2]}`;
   if (view.options.group === from) update.group = to;
   if (view.options.date === from) update.date = to;
+  if (view.options.hide?.includes(from)) update.hide = view.options.hide.map((name) => (name === from ? to : name)).join(", ");
   return update;
 }
 
@@ -273,7 +428,83 @@ function columnMenu(view: View, column: string): void {
   name.select();
 }
 
-/** Redraw the whole view: tabs, toolbar and the chosen layout. */
+/** One condition `column operator value`, applied at once and saved as the block's `filter:`. */
+function filterPanel(view: View, table: DatabaseTable): void {
+  const { t } = view;
+  const panel = openPanel(view, "filter");
+  if (!panel) return;
+  const current = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(view.options.filter ?? "");
+  const column = select(t("列"), table.columns.map((item): [string, string] => [item.name, item.name]), current?.[1] ?? table.columns[0]?.name ?? "", () => value.focus());
+  const operator = select(t("条件"), FILTER_LABELS.map(([op, label]): [string, string] => [op, t(label)]), current?.[2] ?? "=", () => value.focus());
+  const value = node("input", "marxen-database-input");
+  value.value = current?.[3] ?? "";
+  value.placeholder = t("値（空なら空欄の行）");
+  value.setAttribute("aria-label", t("値（空なら空欄の行）"));
+  /** Save and show the filter, or clear it. */
+  const set = (filter: string | null) => {
+    setOptions(view, { filter });
+    panel.remove();
+    draw(view, table);
+  };
+  value.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") set(`${column.value} ${operator.value} ${value.value.trim()}`);
+    if (event.key === "Escape") panel.remove();
+  });
+  panel.append(column, operator, value, button("marxen-database-button", t("適用"), () => set(`${column.value} ${operator.value} ${value.value.trim()}`)));
+  if (view.options.filter) panel.append(button("marxen-database-button", t("解除"), () => set(null)));
+  value.focus();
+}
+
+/** Checkboxes that show or hide each property in every view, saved as the block's `hide:`. */
+function propertiesPanel(view: View, table: DatabaseTable): void {
+  const panel = openPanel(view, "properties");
+  if (!panel) return;
+  for (const column of table.columns) {
+    const label = node("label", "marxen-database-property");
+    const box = node("input", "");
+    box.type = "checkbox";
+    box.checked = !view.options.hide?.includes(column.name);
+    box.addEventListener("change", () => {
+      const hidden = table.columns.map((item) => item.name).filter((name) => (name === column.name ? !box.checked : view.options.hide?.includes(name)));
+      setOptions(view, { hide: hidden.join(", ") || null });
+      const body = view.container.querySelector<HTMLElement>(".marxen-database-body");
+      if (body) drawBody(view, table, body);
+    });
+    label.append(box, document.createTextNode(column.name));
+    panel.append(label);
+  }
+}
+
+/** Every property of one row, editable, shown from any view (Notion's side peek). */
+function rowPanel(view: View, table: DatabaseTable): void {
+  const { t } = view;
+  const rowIndex = table.rows.findIndex((row) => row.id === view.openRow);
+  if (rowIndex < 0) {
+    view.openRow = undefined;
+    return;
+  }
+  const row = table.rows[rowIndex];
+  const panel = node("div", "marxen-database-popover marxen-database-row-panel");
+  panel.dataset.panel = `row:${row.id}`;
+  const title = titleColumn(table);
+  const header = node("div", "marxen-database-row-header");
+  header.append(row.path ? button("marxen-database-link", noteTitle(row.path), () => view.viewer.openNote?.(row.path!)) : node("strong", "", (title && row.cells[title]) || t("無題")));
+  header.append(button("marxen-database-button", t("閉じる"), () => { view.openRow = undefined; panel.remove(); }));
+  panel.append(header);
+  const grid = node("div", "marxen-database-row-fields");
+  for (const column of table.columns) {
+    grid.append(node("span", "marxen-database-row-label", column.name));
+    const field = node("div", "");
+    if (column.editable) field.append(cellEditor(view, table, rowIndex, column.name, columnKind(column, table.rows), "panel"));
+    else field.textContent = row.cells[column.name] ?? "";
+    grid.append(field);
+  }
+  panel.append(grid);
+  view.container.querySelector(".marxen-database-toolbar")?.after(panel);
+}
+
+/** Redraw the whole view: tabs, toolbar, an open row panel and the chosen layout. */
 function draw(view: View, table: DatabaseTable): void {
   const { container, t } = view;
   view.table = table;
@@ -302,16 +533,26 @@ function draw(view: View, table: DatabaseTable): void {
   });
   toolbar.append(search);
   // Board and calendar pick their column here instead of a `group:` / `date:` line.
-  const texts = table.columns.filter((column) => column.editable && columnKind(column, table.rows) === "text").map((column): [string, string] => [column.name, column.name]);
+  const groups = groupColumns(table).map((name): [string, string] => [name, name]);
   const dates = table.columns.filter((column) => columnKind(column, table.rows) === "date").map((column): [string, string] => [column.name, column.name]);
   const group = groupColumn(table, view.options.group);
   const date = dateColumn(table, view.options.date);
-  if (view.kind === "board" && group && texts.length > 1) toolbar.append(select(t("ボードの列"), texts, group, (value) => { setOptions(view, { group: value }); drawBody(view, table, body); }));
+  if (view.kind === "board" && group && groups.length > 1) toolbar.append(select(t("ボードの列"), groups, group, (value) => { setOptions(view, { group: value }); drawBody(view, table, body); }));
   if (view.kind === "calendar" && date && dates.length > 1) toolbar.append(select(t("カレンダーの日付"), dates, date, (value) => { setOptions(view, { date: value }); drawBody(view, table, body); }));
-  toolbar.append(button("marxen-database-button marxen-database-primary", t("新規"), () => void apply(view, { kind: "addRow" }, true)));
+  const filter = button("marxen-database-button", view.options.filter ? `${t("絞り込み")}: ${view.options.filter}` : t("絞り込み"), () => filterPanel(view, table));
+  if (view.options.filter) filter.dataset.active = "true";
+  const hidden = view.options.hide?.filter((name) => table.columns.some((column) => column.name === name)).length ?? 0;
+  const properties = button("marxen-database-button", hidden ? `${t("プロパティ")} (${t("{{value0}} 件非表示", { value0: hidden })})` : t("プロパティ"), () => propertiesPanel(view, table));
+  toolbar.append(filter, properties, button("marxen-database-button marxen-database-primary", t("新規"), () => void addRow(view)));
   container.append(tabs, toolbar, body);
+  if (view.openRow) rowPanel(view, table);
   drawBody(view, table, body);
   if (table.truncated) container.append(node("p", "marxen-database-note-text", t("先頭 1000 行だけを表示しています。")));
+}
+
+/** Columns every view shows: all but the hidden ones. */
+function shownColumns(view: View, table: DatabaseTable): DatabaseTable["columns"] {
+  return table.columns.filter((column) => !view.options.hide?.includes(column.name));
 }
 
 /** Fill the layout area for the current view, search and block options. */
@@ -321,7 +562,7 @@ function drawBody(view: View, table: DatabaseTable, body: HTMLElement): void {
   if (view.kind === "table") return drawTable(view, table, rows, body);
   if (table.rows.length === 0) body.append(node("p", "marxen-database-note-text", view.source.kind === "folder" ? view.t("このフォルダーにノートがありません。") : view.t("行がありません。「新規」で追加できます。")));
   else if (rows.length === 0) body.append(node("p", "marxen-database-note-text", view.t("一致する行がありません。")));
-  if (table.rows.length === 0) return;
+  if (table.rows.length === 0 && view.kind !== "board") return;
   if (view.kind === "board") drawBoard(view, table, rows, body);
   else if (view.kind === "gallery") drawCards(view, table, rows, body, "marxen-gallery");
   else if (view.kind === "list") drawCards(view, table, rows, body, "marxen-list");
@@ -338,7 +579,7 @@ function headerCell(view: View, table: DatabaseTable, body: HTMLElement, column:
     setOptions(view, { sort: direction === null ? column.name : direction === "asc" ? `${column.name} desc` : null });
     drawBody(view, table, body);
   });
-  label.title = t("並べ替え");
+  label.title = `${t(KIND_LABELS[columnKind(column, table.rows)])} · ${t("並べ替え")}`;
   if (direction) cell.setAttribute("aria-sort", direction === "asc" ? "ascending" : "descending");
   cell.append(label);
   if (view.source.kind === "sqlite" && column.editable) {
@@ -350,15 +591,16 @@ function headerCell(view: View, table: DatabaseTable, body: HTMLElement, column:
   return cell;
 }
 
-/** Editable grid: one typed input per cell, a note link for folders, row deletion, and add buttons for rows and columns. */
+/** Editable grid: one typed editor per cell, a note link for folders, open and delete per row, and add buttons for rows and columns. */
 function drawTable(view: View, table: DatabaseTable, rows: readonly number[], body: HTMLElement): void {
   const { t } = view;
   const folder = view.source.kind === "folder";
+  const columns = shownColumns(view, table);
   const kinds = new Map(table.columns.map((column) => [column.name, columnKind(column, table.rows)]));
   const grid = node("table", "marxen-database-table");
   const head = grid.createTHead().insertRow();
   if (folder) head.append(node("th", "", t("ノート")));
-  for (const column of table.columns) head.append(headerCell(view, table, body, column));
+  for (const column of columns) head.append(headerCell(view, table, body, column));
   const addColumn = node("th", "marxen-database-actions");
   const plus = button("marxen-database-button", "+", () => columnForm(view));
   plus.setAttribute("aria-label", t("列を追加"));
@@ -375,27 +617,31 @@ function drawTable(view: View, table: DatabaseTable, rows: readonly number[], bo
       cell.append(button("marxen-database-link", noteTitle(path), () => view.viewer.openNote?.(path)));
       tr.append(cell);
     }
-    for (const column of table.columns) {
+    for (const column of columns) {
       const cell = node("td", "");
-      if (column.editable) cell.append(cellInput(view, table, rowIndex, column.name, kinds.get(column.name) ?? "text"));
+      if (column.editable) cell.append(cellEditor(view, table, rowIndex, column.name, kinds.get(column.name) ?? "text", "grid"));
       else cell.textContent = row.cells[column.name] ?? "";
       tr.append(cell);
     }
     const actions = node("td", "marxen-database-actions");
+    const open = button("marxen-database-button", "⤢", () => { view.openRow = row.id; draw(view, table); });
+    open.setAttribute("aria-label", t("行を開く"));
+    open.title = t("行を開く");
     const remove = button("marxen-database-button", "×", () => void apply(view, { kind: "deleteRow", id: row.id }));
     remove.setAttribute("aria-label", t("行を削除"));
     remove.title = t("行を削除");
-    actions.append(remove);
+    actions.append(open, remove);
     tr.append(actions);
   }
+  const span = columns.length + (folder ? 2 : 1);
   if (table.rows.length > 0 && rows.length === 0) {
     const empty = node("td", "marxen-database-note-text", t("一致する行がありません。"));
-    empty.colSpan = table.columns.length + (folder ? 2 : 1);
+    empty.colSpan = span;
     tbody.insertRow().append(empty);
   }
   const footer = node("td", "marxen-database-footer");
-  footer.colSpan = table.columns.length + (folder ? 2 : 1);
-  footer.append(button("marxen-database-add-row", `+ ${t("新規")}`, () => void apply(view, { kind: "addRow" }, true)));
+  footer.colSpan = span;
+  footer.append(button("marxen-database-add-row", `+ ${t("新規")}`, () => void addRow(view)));
   grid.createTFoot().insertRow().append(footer);
   body.append(grid);
 }
@@ -417,43 +663,59 @@ function dropZone(view: View, table: DatabaseTable, target: HTMLElement, column:
   });
 }
 
-/** One draggable card: the note or title column as heading, then up to three other values. */
+/** One draggable card that opens its row panel: the note or title as heading, then up to three other shown values. */
 function card(view: View, table: DatabaseTable, index: number, hidden: ReadonlyArray<string | null>): HTMLElement {
   const row = table.rows[index];
   const title = titleColumn(table);
   const element = node("article", "marxen-board-card");
   element.draggable = true;
+  element.tabIndex = 0;
   element.addEventListener("dragstart", (event) => {
     event.dataTransfer?.setData(ROW_MIME, row.id);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
   });
+  /** Show this row's properties for editing. */
+  const open = () => { view.openRow = row.id; draw(view, table); };
+  element.addEventListener("click", (event) => { if (!(event.target as HTMLElement).closest("button")) open(); });
+  element.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target === element) open(); });
   if (row.path) {
     const path = row.path;
     element.append(button("marxen-database-link", noteTitle(path), () => view.viewer.openNote?.(path)));
   } else element.append(node("strong", "marxen-board-title", (title && row.cells[title]) || view.t("無題")));
-  const fields = table.columns.filter((column) => column.name !== title && !hidden.includes(column.name) && (row.cells[column.name] ?? "") !== "");
+  const fields = shownColumns(view, table).filter((column) => column.name !== title && !hidden.includes(column.name) && (row.cells[column.name] ?? "") !== "");
   for (const column of fields.slice(0, 3)) {
     const value = row.cells[column.name];
-    const shown = columnKind(column, table.rows) === "checkbox" ? (isChecked(value) ? "✓" : "—") : value;
-    element.append(node("div", "marxen-board-field", `${column.name}: ${shown}`));
+    const kind = columnKind(column, table.rows);
+    const field = node("div", "marxen-board-field");
+    if (kind === "select" || kind === "multiSelect") field.append(...(kind === "select" ? [value] : splitValues(value)).map(pill));
+    else field.textContent = `${column.name}: ${kind === "checkbox" ? (isChecked(value) ? "✓" : "—") : value}`;
+    element.append(field);
   }
   return element;
 }
 
-/** Cards grouped into one column per value of the group property; dragging moves them. */
+/** Cards grouped into one column per value of the group property; dragging moves them, and each column adds rows with its value. */
 function drawBoard(view: View, table: DatabaseTable, rows: readonly number[], body: HTMLElement): void {
+  const { t } = view;
   const group = groupColumn(table, view.options.group);
   if (!group) {
-    body.append(node("p", "marxen-database-note-text", view.t("ボードにする列がありません。group: で列を指定してください。")));
+    body.append(node("p", "marxen-database-note-text", t("ボードにする列がありません。group: で列を指定してください。")));
     return;
   }
+  const lanes = new Map(groupRows(table, rows, group));
+  // Select options with no card yet still get their (empty) column, as in Notion.
+  for (const option of columnOptions(table, group)) if (!lanes.has(option)) lanes.set(option, []);
+  const empty = lanes.get("") ?? [];
+  lanes.delete("");
+  lanes.set("", empty);
   const board = node("div", "marxen-board");
-  for (const [value, indexes] of groupRows(table, rows, group)) {
+  for (const [value, indexes] of lanes) {
     const lane = node("section", "marxen-board-lane");
     lane.dataset.value = value;
-    const title = node("header", "marxen-board-lane-title", value || view.t("未設定"));
-    title.append(node("span", "marxen-board-count", String(indexes.length)));
+    const title = node("header", "marxen-board-lane-title");
+    title.append(value ? pill(value) : node("span", "", t("未設定")), node("span", "marxen-board-count", String(indexes.length)));
     lane.append(title, ...indexes.map((index) => card(view, table, index, [group])));
+    lane.append(button("marxen-database-add-row", `+ ${t("新規")}`, () => void addRow(view, { [group]: value })));
     dropZone(view, table, lane, group, value);
     board.append(lane);
   }

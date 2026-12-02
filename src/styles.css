@@ -206,7 +206,8 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
 .marxen-chat-body .marxen-md h1 { font-size: 1.3em; }
 .marxen-chat-body .marxen-md h2 { font-size: 1.15em; }
 .marxen-chat-body .marxen-md h3 { font-size: 1.05em; }
-.marxen-live-widget { padding: 0; white-space: normal; }
+/* Wide content (boards, long code lines, tables) scrolls inside its block instead of widening the whole editor. */
+.marxen-live-widget { padding: 0; white-space: normal; contain: inline-size; }
 .marxen-live-widget .marxen-live-body { font-family: "Segoe UI", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
 .marxen-live-widget .marxen-live-body > :first-child { margin-top: 0; }
 .marxen-live-widget .marxen-live-body > :last-child { margin-bottom: 0; }
@@ -424,3 +425,33 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-md td.marxen-database-footer { border-left: 0; border-right: 0; border-bottom: 0; }
 .marxen-md .marxen-database-add-row { width: 100%; border: 0; background: transparent; color: var(--muted-foreground); padding: 0.35rem 0.5rem; text-align: left; font: inherit; font-size: 0.85rem; cursor: pointer; }
 .marxen-md .marxen-database-add-row:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--foreground); }
+/* Select options: Notion-like colored pills; the same text always gets the same color. */
+.marxen-md .marxen-option { --option: #9b9a97; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 0 0.45em; margin: 1px 4px 1px 0; font-size: 0.8rem; line-height: 1.5; background: color-mix(in srgb, var(--option) 22%, transparent); color: var(--foreground); }
+.marxen-md .marxen-option[data-color="brown"] { --option: #b5866b; }
+.marxen-md .marxen-option[data-color="orange"] { --option: #e8902e; }
+.marxen-md .marxen-option[data-color="yellow"] { --option: #d9a800; }
+.marxen-md .marxen-option[data-color="green"] { --option: #3f9e7a; }
+.marxen-md .marxen-option[data-color="blue"] { --option: #3e8ed0; }
+.marxen-md .marxen-option[data-color="purple"] { --option: #9a6dd7; }
+.marxen-md .marxen-option[data-color="pink"] { --option: #d9579d; }
+.marxen-md .marxen-option[data-color="red"] { --option: #e0533f; }
+.marxen-md .marxen-database-select-cell { display: block; width: 100%; min-width: 6rem; min-height: 2rem; border: 0; background: transparent; padding: 0.25rem 0.5rem; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.marxen-md .marxen-database-select-cell:focus { outline: none; box-shadow: inset 0 0 0 2px var(--primary); }
+.marxen-md .marxen-option-picker { position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 4px; width: 16rem; max-height: 18rem; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card, var(--background)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.marxen-md .marxen-option-picker .marxen-database-input { border: 1px solid var(--border); border-radius: 4px; }
+.marxen-md .marxen-option-list { display: flex; flex-direction: column; overflow-y: auto; }
+.marxen-md .marxen-option-item { display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 4px; background: transparent; padding: 3px 6px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+.marxen-md .marxen-option-item[data-active="true"], .marxen-md .marxen-option-item:hover { background: var(--muted); }
+.marxen-md .marxen-option-create { font-size: 0.85rem; color: var(--muted-foreground); }
+.marxen-md .marxen-option-check { color: var(--primary); font-size: 0.8rem; }
+.marxen-md .marxen-database-button[data-active="true"] { border-color: var(--primary); color: var(--primary); }
+.marxen-md .marxen-database-property { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; margin-right: 10px; }
+.marxen-md .marxen-database-row-panel { flex-direction: column; align-items: stretch; }
+.marxen-md .marxen-database-row-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.marxen-md .marxen-database-row-fields { display: grid; grid-template-columns: minmax(6rem, max-content) 1fr; gap: 2px 12px; align-items: center; }
+.marxen-md .marxen-database-row-label { color: var(--muted-foreground); font-size: 0.85rem; }
+.marxen-md .marxen-database-row-fields .marxen-database-input:not([type="checkbox"]) { border-radius: 4px; }
+.marxen-md .marxen-database-row-fields .marxen-database-input:hover { background: var(--muted); }
+.marxen-md .marxen-board-card { cursor: pointer; }
+.marxen-md .marxen-board-lane .marxen-database-add-row { margin-top: 4px; border-radius: 4px; }
+.marxen-md td.marxen-database-actions { white-space: nowrap; width: 4.5rem; }

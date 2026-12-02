@@ -70,8 +70,34 @@ test("a database is used through its own UI and never turns into its SQL", async
   await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
   await database.getByRole("tab", { name: "ボード" }).click();
   await expect.poll(() => page.evaluate(() => window.__harness.getValue())).toContain("view: board\nCREATE TABLE");
-  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-board-lane')).toHaveCount(1);
+  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-board-lane')).toHaveCount(2);
   await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
+});
+
+test("select options are picked from a list, group the board and keep the editor's width", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  await page.evaluate(() => window.__harness.setValue(["```database", "CREATE TABLE タスク (名前 TEXT, 状態 TEXT_SELECT, タグ TEXT_MULTI_SELECT)", "```", "", "末尾"].join("\n")));
+  const database = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await database.locator(".marxen-database-add-row").click();
+  await page.keyboard.type("設計");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("進行中");
+  await page.keyboard.press("Enter");
+  await expect(database.locator('[data-column="状態"] .marxen-option')).toHaveText("進行中");
+  await database.locator('[data-place="grid"][data-column="タグ"]').click();
+  for (const tag of ["UI", "急ぎ"]) {
+    await page.keyboard.type(tag);
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await expect(database.locator('[data-column="タグ"] .marxen-option')).toHaveText(["UI", "急ぎ"]);
+  await database.getByRole("tab", { name: "ボード" }).click();
+  const board = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await expect(board.locator(".marxen-board-lane")).toHaveCount(2);
+  for (let index = 0; index < 3; index += 1) await board.locator(".marxen-board-lane").last().locator(".marxen-database-add-row").click();
+  const widths = await page.evaluate(() => [document.querySelector(".cm-content")!.getBoundingClientRect().width, document.querySelector(".cm-scroller")!.clientWidth]);
+  expect(widths[0]).toBeLessThanOrEqual(widths[1]);
 });
 
 test("native focus keeps the caret even when the main thread stalls right after it", async ({ page }) => {

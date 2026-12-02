@@ -124,6 +124,12 @@ pub fn sqlite_column_type(kind: &str) -> Result<&'static str, WorkspaceError> {
         "number" => Ok("NUMERIC"),
         "date" => Ok("DATE"),
         "checkbox" => Ok("BOOLEAN"),
+        // TEXT in the name keeps SQLite's text affinity, so "01" or "1.0" stay as written.
+        "select" => Ok("TEXT_SELECT"),
+        "multiSelect" => Ok("TEXT_MULTI_SELECT"),
+        "url" => Ok("TEXT_URL"),
+        "email" => Ok("TEXT_EMAIL"),
+        "phone" => Ok("TEXT_PHONE"),
         _ => Err(WorkspaceError::InvalidPath),
     }
 }

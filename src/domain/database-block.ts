@@ -26,6 +26,8 @@ export type DatabaseViewKind = typeof DATABASE_VIEWS[number];
 /** How the block asks its rows to be shown; every field is optional in the block. */
 export interface DatabaseOptions {
   view: DatabaseViewKind;
+  /** Columns hidden from every view (`hide: a, b`). */
+  hide?: string[];
   group?: string;
   date?: string;
   sort?: string;
@@ -44,7 +46,7 @@ export function createdTable(sql: string): string | null {
 }
 
 /** View settings the database UI saves back into its block; null or "" removes the line. */
-export type DatabaseOptionUpdate = Partial<Record<"view" | "sort" | "group" | "date", string | null>>;
+export type DatabaseOptionUpdate = Partial<Record<"view" | "sort" | "group" | "date" | "filter" | "hide", string | null>>;
 
 /**
  * Block text with `key: value` lines replaced, added or removed. Works on the
@@ -84,6 +86,7 @@ export function parseDatabaseBlock(text: string, t: Translator = japaneseTransla
     date: fields.get("date") || undefined,
     sort: fields.get("sort") || undefined,
     filter: fields.get("filter") || undefined,
+    hide: fields.get("hide")?.split(",").map((name) => name.trim()).filter(Boolean),
   };
   const folder = fields.get("folder");
   // SQL alone is enough: it creates its table in the note folder's `database.db`.
