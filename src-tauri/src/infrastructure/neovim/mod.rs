@@ -226,6 +226,14 @@ impl NeovimSession {
                     end
                 end
             end
+            -- Normal-mode keys a Vim user expects: the editor has one Neovim
+            -- tab page, so gt/gT switch Marxen's tabs instead.
+            local normal = {['gt'] = 'tab-next', ['gT'] = 'tab-prev', ['<Leader>f'] = 'hints'}
+            for lhs, command in pairs(normal) do
+                if vim.fn.mapcheck(lhs, 'n') == '' then
+                    vim.keymap.set('n', lhs, '<Cmd>Marxen ' .. command .. '<CR>', {silent = true})
+                end
+            end
             end
         "#), rmpv::Value::Array(vec![])])
             .map_err(|cause| format!("Marxen shortcuts: {cause}"))?;

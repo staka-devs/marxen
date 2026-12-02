@@ -18,7 +18,7 @@ function fixture(desktop = true) {
     /** Record whole-buffer native selection requests. */
     selectAll: vi.fn(async () => context.cursor),
   };
-  const session = { registry, activeRef: { current: "doc" }, docsRef: { current: { doc } }, vimModeRef: { current: "insert" },
+  const session = { registry, activeRef: { current: "doc" }, tabs: ["doc"], docsRef: { current: { doc } }, vimModeRef: { current: "insert" },
     /** Issue a fixture selection generation for native action assertions. */
     bumpSelectionGen: vi.fn(() => 1),
     mergeSnapshot: vi.fn(),

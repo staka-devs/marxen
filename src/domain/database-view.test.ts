@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseTable } from "../contracts/contracts";
-import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, optionColor, OPTION_COLORS, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
+import { columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, OPTION_COLORS, parseFilter, parseSort, renamedColumnOptions, shiftMonth, splitValues, titleColumn, visibleRows } from "./database-view";
 
 describe("select properties", () => {
   const tagged: DatabaseTable = {
@@ -81,5 +81,24 @@ describe("database views", () => {
     expect(weeks[0][0]).toBe("2026-11-30");
     expect(weeks.at(-1)!.at(-1)).toBe("2027-01-03");
     expect(weeks.every((week) => week.length === 7)).toBe(true);
+  });
+});
+
+describe("block option grammar", () => {
+  it("reads filters and sorts once for every view", () => {
+    expect(parseFilter("状態 != 完了")).toEqual({ column: "状態", op: "!=", value: "完了" });
+    expect(parseFilter("")).toBeNull();
+    expect(parseSort("期限 DESC")).toEqual({ column: "期限", descending: true });
+    expect(parseSort("期限")).toEqual({ column: "期限", descending: false });
+  });
+
+  it("keeps a renamed column's roles and leaves other columns alone", () => {
+    const options = { view: "table" as const, sort: "状態 desc", filter: "状態 = 完了", group: "状態", date: "期限", hide: ["状態", "メモ"] };
+    expect(renamedColumnOptions(options, "状態", "進み")).toEqual({ sort: "進み desc", filter: "進み = 完了", group: "進み", hide: "進み, メモ" });
+    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ hide: "状態, 備考" });
+  });
+
+  it("names a note by its file", () => {
+    expect(noteTitle("notes/日記.md")).toBe("日記");
   });
 });

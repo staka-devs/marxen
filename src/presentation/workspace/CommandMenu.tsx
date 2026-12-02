@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
+import { listMove, movedIndex } from "../ui/list-keys";
 import type { WorkbenchCommand } from "../../contracts/workbench";
 import type { ThemeId } from "../../domain/workspace-content";
 
@@ -42,12 +43,12 @@ export function CommandMenu({ label, point, commands, onRun, onDismiss, onHorizo
     if (event.isPropagationStopped()) return;
     if (event.key === "Escape" || event.key === "Tab") { if (event.key === "Escape") event.preventDefault(); event.stopPropagation(); onDismiss(event.key === "Escape"); }
     else if (onHorizontal && ["ArrowLeft", "ArrowRight"].includes(event.key)) { event.preventDefault(); event.stopPropagation(); onHorizontal(event.key === "ArrowRight" ? 1 : -1); }
-    else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    else {
+      const move = listMove(event);
+      if (move === null) return;
       event.preventDefault(); event.stopPropagation();
       const items = [...(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      const at = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-      items[next]?.focus();
+      items[movedIndex(move, items.indexOf(document.activeElement as HTMLButtonElement), items.length)]?.focus();
     }
   }}>{commands.map((item) => <button key={item.id} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} disabled={!item.enabled} aria-disabled={!item.enabled} title={item.reason} data-command={item.id} onClick={() => { if (!item.enabled) return; onDismiss(); onRun(item.id); }} className="flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-xs hover:bg-muted focus:bg-muted focus:outline-none disabled:opacity-40">
     <span className="w-3 shrink-0">{item.checked && <Check size={12} aria-hidden />}</span><span className="min-w-0 flex-1">{item.label}</span>{item.shortcut && <kbd className="shrink-0 text-[10px] text-muted-foreground">{item.shortcut}</kbd>}

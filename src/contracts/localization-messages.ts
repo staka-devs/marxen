@@ -1054,7 +1054,11 @@ export const japaneseMessages = {
   "解除": "解除",
   "絞り込み": "絞り込み",
   "{{value0}} 件非表示": "{{value0}} 件非表示",
-  "行を開く": "行を開く"
+  "行を開く": "行を開く",
+  "次のタブ": "次のタブ",
+  "前のタブ": "前のタブ",
+  "画面の操作を文字で選ぶ": "画面の操作を文字で選ぶ",
+  "切り替えるタブがありません。": "切り替えるタブがありません。"
 } as const;
 
 /** Complete English catalog checked against every Japanese key. */
@@ -2113,7 +2117,11 @@ export const englishMessages = {
   "解除": "Clear",
   "絞り込み": "Filter",
   "{{value0}} 件非表示": "{{value0}} hidden",
-  "行を開く": "Open row"
+  "行を開く": "Open row",
+  "次のタブ": "Next tab",
+  "前のタブ": "Previous tab",
+  "画面の操作を文字で選ぶ": "Pick an on-screen control by letters",
+  "切り替えるタブがありません。": "There is no other tab to switch to."
 } satisfies Record<keyof typeof japaneseMessages, string>;
 
 /** Regional overlays reviewed per message; all other keys use standard Japanese. */

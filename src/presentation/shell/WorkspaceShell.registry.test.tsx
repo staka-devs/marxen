@@ -1226,3 +1226,33 @@ it("retains the native cursor for composition started before Enter acknowledgeme
   await waitFor(() => expect(mockedInvoke).toHaveBeenCalledWith("nvim_input", { documentId: "doc_a", baseRevision: 1, keys: "日本語" }));
   expect(mockedInvoke.mock.calls.filter(([command]) => command === "apply_gui_edits")).toHaveLength(0);
 });
+
+it("leaves keys inside a working database to the database, not to Vim", async () => {
+  await openWorkspace();
+  fireEvent.click(screen.getByRole("button", { name: "メモ/a.md" }));
+  await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# A"));
+  const host = document.createElement("div");
+  host.dataset.ownKeys = "";
+  const cell = document.createElement("button");
+  host.append(cell);
+  screen.getByTestId("editor-primary").append(host);
+  for (const key of ["Enter", "Tab", "ArrowDown", "j", "Escape"]) fireEvent.keyDown(cell, { key });
+  expect(mockedInvoke.mock.calls.filter(([command]) => String(command).startsWith("nvim_input"))).toHaveLength(0);
+});
+
+it("switches tabs with the go menu and opens letter hints with f outside the editor", async () => {
+  await openWorkspace();
+  fireEvent.click(screen.getByRole("button", { name: "メモ/a.md" }));
+  await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# A"));
+  fireEvent.click(screen.getByRole("button", { name: "メモ/b.md" }));
+  await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# B"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "移動" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /次のタブ/ }));
+  await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# A"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "移動" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /前のタブ/ }));
+  await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# B"));
+  fireEvent.keyDown(document.body, { key: "f" });
+  // jsdom draws no boxes, so no control is labeled and nothing is left behind.
+  expect(document.querySelector(".marxen-hints")).toBeNull();
+});

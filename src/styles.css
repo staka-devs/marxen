@@ -455,3 +455,7 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-md .marxen-board-card { cursor: pointer; }
 .marxen-md .marxen-board-lane .marxen-database-add-row { margin-top: 4px; border-radius: 4px; }
 .marxen-md td.marxen-database-actions { white-space: nowrap; width: 4.5rem; }
+
+/* Vimium-style hints over every visible control. */
+.marxen-hints { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.marxen-hint { position: fixed; padding: 0 3px; border: 1px solid rgb(0 0 0 / 0.35); border-radius: 3px; background: #ffd84d; color: #1f1f1f; font: 600 11px/15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-transform: uppercase; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }

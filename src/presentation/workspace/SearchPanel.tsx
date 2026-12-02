@@ -1,4 +1,5 @@
 import { InfoHint } from "../ui/info-hint";
+import { listMove, movedIndex } from "../ui/list-keys";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Replace } from "lucide-react";
 import { searchGroupKey, rootFileLabel } from "../../domain/workspace-roots";
@@ -80,12 +81,10 @@ export function SearchPanel({ query, onQuery, hits, searching, canReplace, repla
 
   /** Move actual focus only among mounted, expanded result buttons. */
   function navigate(event: React.KeyboardEvent<HTMLButtonElement>, hit: SearchHitItem) {
-    if (event.target !== event.currentTarget || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const move = listMove(event);
+    if (event.target !== event.currentTarget || move === null) return;
     event.preventDefault();
-    const index = visible.indexOf(hit);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? visible.length - 1
-      : (index + (event.key === "ArrowDown" ? 1 : -1) + visible.length) % visible.length;
-    rows.current.get(visible[next])?.focus();
+    rows.current.get(visible[movedIndex(move, visible.indexOf(hit), visible.length)])?.focus();
   }
 
   return (

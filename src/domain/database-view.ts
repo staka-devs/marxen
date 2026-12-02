@@ -3,6 +3,7 @@
 // already capped; everything here is pure and works on one loaded page.
 
 import type { DatabaseColumn, DatabaseRow, DatabaseTable } from "../contracts/contracts";
+import type { DatabaseOptionUpdate, DatabaseOptions } from "./database-block";
 
 /** How a column's values are edited and compared; the add-column menu lists them in this order. */
 export const COLUMN_KINDS = ["text", "number", "select", "multiSelect", "date", "checkbox", "url", "email", "phone"] as const;
@@ -100,11 +101,28 @@ function compareValues(a: string, b: string): number {
   return a.localeCompare(b, "ja");
 }
 
+/** A block filter `column op value`. */
+export interface DatabaseFilter { column: string; op: string; value: string }
+/** A block sort `column [asc|desc]`. */
+export interface DatabaseSort { column: string; descending: boolean }
+
+/** Read a block filter; null when it is empty or unreadable. */
+export function parseFilter(filter: string | undefined): DatabaseFilter | null {
+  const match = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(filter ?? "");
+  return match ? { column: match[1], op: match[2], value: match[3] } : null;
+}
+
+/** Read a block sort; null when it is empty. */
+export function parseSort(sort: string | undefined): DatabaseSort | null {
+  const match = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(sort ?? "");
+  return match ? { column: match[1], descending: match[2]?.toLowerCase() === "desc" } : null;
+}
+
 /** Test one row against `column op value`; an unreadable filter keeps every row. */
 function matchesFilter(row: DatabaseRow, filter: string): boolean {
-  const match = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(filter);
-  if (!match) return true;
-  const [, column, op, expected] = match;
+  const parsed = parseFilter(filter);
+  if (!parsed) return true;
+  const { column, op, value: expected } = parsed;
   const value = row.cells[column] ?? "";
   const order = compareValues(value, expected);
   switch (op) {
@@ -126,10 +144,10 @@ export function visibleRows(table: DatabaseTable, options: { filter?: string; se
     .filter(({ row }) => !options.filter || matchesFilter(row, options.filter))
     .filter(({ row }) => search === "" || Object.values(row.cells).concat(row.path ?? "").some((value) => value.toLowerCase().includes(search)))
     .map(({ index }) => index);
-  const sort = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(options.sort ?? "");
+  const sort = parseSort(options.sort);
   if (!sort) return indexes;
-  const [, column, direction] = sort;
-  const sign = direction?.toLowerCase() === "desc" ? -1 : 1;
+  const { column } = sort;
+  const sign = sort.descending ? -1 : 1;
   // Empty values always sink to the end, whatever the direction.
   return indexes.sort((a, b) => {
     const x = table.rows[a].cells[column] ?? "";
@@ -181,4 +199,22 @@ export function monthGrid(month: string): string[][] {
     weeks.push(week);
   } while (day.getUTCMonth() === index - 1);
   return weeks;
+}
+
+/** Option changes that keep a renamed column's sort, filter, board, calendar and hidden roles. */
+export function renamedColumnOptions(options: DatabaseOptions, from: string, to: string): DatabaseOptionUpdate {
+  const update: DatabaseOptionUpdate = {};
+  const sort = parseSort(options.sort);
+  if (sort?.column === from) update.sort = sort.descending ? `${to} desc` : to;
+  const filter = parseFilter(options.filter);
+  if (filter?.column === from) update.filter = `${to} ${filter.op} ${filter.value}`;
+  if (options.group === from) update.group = to;
+  if (options.date === from) update.date = to;
+  if (options.hide?.includes(from)) update.hide = options.hide.map((name) => (name === from ? to : name)).join(", ");
+  return update;
+}
+
+/** Note file name without folders or the Markdown extension. */
+export function noteTitle(path: string): string {
+  return (path.split("/").at(-1) ?? path).replace(/\.(md|markdown)$/i, "");
 }

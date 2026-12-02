@@ -462,6 +462,47 @@ fn persisted_vimrc_supports_space_leader_noremap_and_functions() {
 }
 
 #[test]
+/// Switch Marxen tabs with gt/gT and open hints with <Leader>f, unless vimrc maps the key itself.
+fn default_tab_and_hint_keys_fire_marxen_commands() {
+    use marxen_lib::application::ports::{BufferFactory, DocumentServices};
+    use marxen_lib::infrastructure::neovim::buffer::NativeBufferFactory;
+    use std::sync::Arc;
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join(".vimrc");
+    std::fs::write(&config, "nnoremap gT <Cmd>Marxen file-save<CR>\n").unwrap();
+    NativeBufferFactory::new(home.path().to_owned())
+        .select_config(Some(&config))
+        .unwrap();
+    let defaults = marxen_lib::document_services();
+    let services = DocumentServices {
+        storage: defaults.storage,
+        buffers: Arc::new(NativeBufferFactory::new(home.path().to_owned())),
+        searcher: defaults.searcher,
+    };
+    let actor = DocumentActor::open(
+        DocumentId("tab-keys".into()),
+        "first".into(),
+        None,
+        services,
+    )
+    .unwrap();
+    assert!(
+        actor.config_errors().is_empty(),
+        "{:?}",
+        actor.config_errors()
+    );
+    for (keys, command) in [("gt", "tab-next"), (" f", "hints"), ("gT", "file-save")] {
+        actor.input_via_nvim(keys).unwrap();
+        assert_eq!(
+            actor.current_mode().unwrap().commands.unwrap(),
+            [command],
+            "{keys}"
+        );
+    }
+    assert_eq!(actor.snapshot().text, "first");
+}
+
+#[test]
 /// Skip bundled app shortcuts when vimrc opts out so every key stays vimrc-defined.
 fn vimrc_opt_out_disables_default_app_shortcuts() {
     use marxen_lib::application::ports::{BufferFactory, DocumentServices};

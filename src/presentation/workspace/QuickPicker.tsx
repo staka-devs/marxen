@@ -1,6 +1,7 @@
 import { useI18n } from "../i18n/I18nProvider";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
+import { listMove, movedIndex } from "../ui/list-keys";
 
 export interface PickerItem {
   id: string;
@@ -58,7 +59,9 @@ export function QuickPicker({ label, inputLabel, placeholder, testId, query, ite
           aria-label={inputLabel} placeholder={placeholder} value={query} className="marxen-picker-input min-w-0 flex-1 bg-transparent text-[13px] outline-none"
           onChange={(event) => { setIndex(0); onQuery(event.target.value); }}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((active + (event.key === "ArrowDown" ? 1 : -1) + items.length) % Math.max(1, items.length)); }
+            const move = listMove(event);
+            // Home/End keep moving the caret in the query.
+            if (typeof move === "number") { event.preventDefault(); setIndex(movedIndex(move, active, items.length)); }
             else if (event.key === "Enter" && items[active]) { event.preventDefault(); choose(items[active].id); }
           }} />
         <button ref={closeButton} type="button" aria-label={t("{{value0}}を閉じる", { value0: (label) })} title={t("閉じる (Esc)")} onClick={onClose} className="rounded p-1 text-muted-foreground hover:bg-muted"><X size={15} /></button>

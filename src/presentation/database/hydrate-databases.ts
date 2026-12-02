@@ -13,8 +13,9 @@
 import type { DatabaseEdit, DatabaseSource, DatabaseTable } from "../../contracts/contracts";
 import type { LabelKey, Translator } from "../../contracts/localization";
 import { DATABASE_VIEWS, parseDatabaseBlock, type DatabaseOptionUpdate, type DatabaseOptions, type DatabaseViewKind } from "../../domain/database-block";
-import { COLUMN_KINDS, columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, optionColor, shiftMonth, splitValues, titleColumn, visibleRows, type ColumnKind } from "../../domain/database-view";
+import { COLUMN_KINDS, columnKind, columnOptions, dateColumn, groupColumn, groupColumns, groupRows, initialMonth, isChecked, monthGrid, noteTitle, optionColor, parseFilter, parseSort, renamedColumnOptions, shiftMonth, splitValues, titleColumn, visibleRows, type ColumnKind } from "../../domain/database-view";
 import { japaneseTranslator } from "../../domain/localization";
+import { listMove, movedIndex } from "../ui/list-keys";
 
 /** Document-bound access to database views. */
 export interface DatabaseViewer {
@@ -75,11 +76,6 @@ function failure(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
   if (cause && typeof cause === "object") return JSON.stringify(cause);
   return String(cause);
-}
-
-/** Note file name without folders or the Markdown extension. */
-function noteTitle(path: string): string {
-  return (path.split("/").at(-1) ?? path).replace(/\.(md|markdown)$/i, "");
 }
 
 /** Mutable state of one hydrated view. */
@@ -284,9 +280,10 @@ function optionPicker(view: View, table: DatabaseTable, anchor: HTMLElement, row
   query.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     const items = [...list.children] as HTMLButtonElement[];
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const move = listMove(event);
+    if (typeof move === "number") {
       event.preventDefault();
-      active = (active + (event.key === "ArrowDown" ? 1 : items.length - 1)) % Math.max(items.length, 1);
+      active = movedIndex(move, active, items.length);
       render();
     } else if (event.key === "Enter") {
       event.preventDefault();
@@ -383,19 +380,6 @@ function columnForm(view: View): void {
   name.focus();
 }
 
-/** Options naming `from` now name `to`, so a renamed column keeps its sort, filter, board, calendar and hidden roles. */
-function renamedOptions(view: View, from: string, to: string): DatabaseOptionUpdate {
-  const update: DatabaseOptionUpdate = {};
-  const sort = /^\s*(.+?)(\s+(?:asc|desc))?\s*$/i.exec(view.options.sort ?? "");
-  if (sort?.[1] === from) update.sort = `${to}${sort[2] ?? ""}`;
-  const filter = /^\s*(.+?)(\s*(?:!=|=|~|>=|<=|>|<).*)$/.exec(view.options.filter ?? "");
-  if (filter?.[1] === from) update.filter = `${to}${filter[2]}`;
-  if (view.options.group === from) update.group = to;
-  if (view.options.date === from) update.date = to;
-  if (view.options.hide?.includes(from)) update.hide = view.options.hide.map((name) => (name === from ? to : name)).join(", ");
-  return update;
-}
-
 /** Rename and delete for one SQLite column; deleting asks for a second press. */
 function columnMenu(view: View, column: string): void {
   const { t } = view;
@@ -408,7 +392,7 @@ function columnMenu(view: View, column: string): void {
   const rename = () => {
     const next = name.value.trim();
     if (!next || next === column) return menu.remove();
-    const update = renamedOptions(view, column, next);
+    const update = renamedColumnOptions(view.options, column, next);
     void apply(view, { kind: "renameColumn", column, name: next }).then(() => { if (Object.keys(update).length) setOptions(view, update); });
   };
   name.addEventListener("keydown", (event) => {
@@ -433,11 +417,11 @@ function filterPanel(view: View, table: DatabaseTable): void {
   const { t } = view;
   const panel = openPanel(view, "filter");
   if (!panel) return;
-  const current = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(view.options.filter ?? "");
-  const column = select(t("列"), table.columns.map((item): [string, string] => [item.name, item.name]), current?.[1] ?? table.columns[0]?.name ?? "", () => value.focus());
-  const operator = select(t("条件"), FILTER_LABELS.map(([op, label]): [string, string] => [op, t(label)]), current?.[2] ?? "=", () => value.focus());
+  const current = parseFilter(view.options.filter);
+  const column = select(t("列"), table.columns.map((item): [string, string] => [item.name, item.name]), current?.column ?? table.columns[0]?.name ?? "", () => value.focus());
+  const operator = select(t("条件"), FILTER_LABELS.map(([op, label]): [string, string] => [op, t(label)]), current?.op ?? "=", () => value.focus());
   const value = node("input", "marxen-database-input");
-  value.value = current?.[3] ?? "";
+  value.value = current?.value ?? "";
   value.placeholder = t("値（空なら空欄の行）");
   value.setAttribute("aria-label", t("値（空なら空欄の行）"));
   /** Save and show the filter, or clear it. */
@@ -573,8 +557,8 @@ function drawBody(view: View, table: DatabaseTable, body: HTMLElement): void {
 function headerCell(view: View, table: DatabaseTable, body: HTMLElement, column: DatabaseTable["columns"][number]): HTMLTableCellElement {
   const { t } = view;
   const cell = node("th", "");
-  const sort = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(view.options.sort ?? "");
-  const direction = sort?.[1] === column.name ? (sort[2]?.toLowerCase() === "desc" ? "desc" : "asc") : null;
+  const sort = parseSort(view.options.sort);
+  const direction = sort?.column === column.name ? (sort.descending ? "desc" : "asc") : null;
   const label = button("marxen-database-column", `${column.name}${direction === "asc" ? " ↑" : direction === "desc" ? " ↓" : ""}`, () => {
     setOptions(view, { sort: direction === null ? column.name : direction === "asc" ? `${column.name} desc` : null });
     drawBody(view, table, body);
@@ -778,10 +762,17 @@ export async function hydrateDatabases(root: HTMLElement, viewer: DatabaseViewer
     const parsed = parseDatabaseBlock(sourceText(block), t);
     if (!container || !parsed.ok || signal?.aborted) return;
     block.dataset.hydrated = "true";
-    // Keys typed into cells belong to the cells, not to the surrounding editor or Vim.
+    // Keys typed into cells belong to the cells, not to the surrounding editor or
+    // Vim; the shell's capture-phase Vim router skips `data-own-keys` hosts.
+    container.dataset.ownKeys = "";
     for (const type of ["keydown", "keyup", "keypress", "compositionstart", "compositionend", "input", "paste"]) {
       container.addEventListener(type, (event) => event.stopPropagation());
     }
+    // Escape outside a text field hands the keyboard back to the editor and Vim.
+    container.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || (event.target instanceof Element && event.target.closest("input,textarea,select"))) return;
+      block.closest(".cm-editor")?.querySelector<HTMLElement>(".cm-content")?.focus();
+    });
     if (!viewer) {
       block.dataset.hydrated = "source";
       block.querySelector("details")?.setAttribute("open", "");

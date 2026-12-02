@@ -9,6 +9,7 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { Extension, Text } from "@codemirror/state";
 import type { TextEdit } from "../../contracts/contracts";
+import { listMove, movedIndex } from "../ui/list-keys";
 import type { Translator } from "../../contracts/localization";
 import { computeLiveBlocks } from "../../domain/render/blocks";
 import { parseFrontmatter } from "../../domain/frontmatter";
@@ -77,9 +78,10 @@ class FloatingMenu {
 
   /** Navigate, choose or dismiss; other keys (typing the filter) pass through. */ private key(event: KeyboardEvent): void {
     if (event.isComposing) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      this.index = (this.index + step + this.items.length) % this.items.length;
+    // Home/End keep moving the caret in the line being typed.
+    const move = listMove(event);
+    if (typeof move === "number") {
+      this.index = movedIndex(move, this.index, this.items.length);
       this.render();
     } else if (event.key === "Enter" || event.key === "Tab") this.choose(this.index);
     else if (event.key === "Escape") this.close();
