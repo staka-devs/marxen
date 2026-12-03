@@ -25,6 +25,8 @@ export interface EditorPreferences {
   highlightActiveLine: boolean;
   /** Add Markdown hard-break spaces on Insert-mode prose-line Enter. */
   hardBreakOnEnter: boolean;
+  /** Continue Markdown lists and quotes on Insert-mode Enter; an empty item ends the list. */
+  continueListOnEnter: boolean;
   notificationPosition: NotificationPosition;
   /** Folder for pasted or dropped images: relative to the document, or to the workspace root with a leading `/`. */
   imageFolder: string;
@@ -42,7 +44,7 @@ export interface EditorPreferences {
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   theme: "dark", seedColor: DEFAULT_SEED_COLOR, fontSize: 15, lineHeight: 1.7,
   wordWrap: true, lineNumbers: true, highlightActiveLine: true,
-  hardBreakOnEnter: false,
+  hardBreakOnEnter: false, continueListOnEnter: true,
   notificationPosition: "bottom-right",
   imageFolder: "images", imageName: "{name}", confirmMarkdownExtension: false,
   pandocPath: "pandoc", pandocArgs: "--pdf-engine=lualatex -V documentclass=ltjsarticle",
@@ -73,6 +75,7 @@ export function normalizeEditorPreferences(value: unknown): EditorPreferences {
     lineNumbers: bool("lineNumbers", fallback.lineNumbers),
     highlightActiveLine: bool("highlightActiveLine", fallback.highlightActiveLine),
     hardBreakOnEnter: bool("hardBreakOnEnter", fallback.hardBreakOnEnter),
+    continueListOnEnter: bool("continueListOnEnter", fallback.continueListOnEnter),
     notificationPosition: NOTIFICATION_POSITIONS.includes(raw.notificationPosition as NotificationPosition)
       ? raw.notificationPosition as NotificationPosition : fallback.notificationPosition,
     imageFolder: text("imageFolder", fallback.imageFolder),

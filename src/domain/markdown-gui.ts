@@ -292,14 +292,41 @@ export function adjacentTableCell(text: string, offset: number, backwards: boole
   return { anchor, head: Math.max(anchor, start + span.end - /\s*$/.exec(raw)![0].length) };
 }
 
-/** Whether the line at `offset` is a Markdown list item (bullet, ordered or task), outside fenced code. */
-export function isListItemAt(text: string, offset: number): boolean {
+/** The source line around `offset`, or null inside fenced code. */
+function proseLineAt(text: string, offset: number): { start: number; end: number; line: string } | null {
   const before = text.slice(0, offset);
   const fences = before.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0;
-  if (fences % 2 === 1) return false;
+  if (fences % 2 === 1) return null;
   const start = before.lastIndexOf("\n") + 1;
-  const end = text.indexOf("\n", offset);
-  return /^[ \t]*([-*+]|\d{1,9}[.)])[ \t]/.test(text.slice(start, end < 0 ? text.length : end));
+  const found = text.indexOf("\n", offset);
+  const end = found < 0 ? text.length : found;
+  return { start, end, line: text.slice(start, end) };
+}
+
+/** Whether the line at `offset` is a Markdown list item (bullet, ordered or task), outside fenced code. */
+export function isListItemAt(text: string, offset: number): boolean {
+  const at = proseLineAt(text, offset);
+  return at !== null && /^[ \t]*([-*+]|\d{1,9}[.)])[ \t]/.test(at.line);
+}
+
+/**
+ * The edit Enter makes at a collapsed cursor in a list item or quote, as editors like Notion do.
+ *
+ * It opens the next item with the same indent and marker (numbers count up,
+ * tasks start unchecked). On an empty item it removes the marker instead,
+ * ending the list. Null leaves Enter to Vim.
+ */
+export function listContinuation(text: string, anchor: number, head: number): TextEdit | null {
+  const at = anchor === head ? proseLineAt(text, head) : null;
+  if (!at || /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(at.line)) return null;
+  const item = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/.exec(at.line);
+  const quote = item ? null : /^[ \t]*(?:>[ \t]?)+/.exec(at.line);
+  const marker = item?.[0] ?? quote?.[0];
+  if (marker === undefined || head - at.start < marker.length) return null;
+  if (at.line.slice(marker.length).trim() === "") return { range: { start: at.start, end: at.end }, text: "" };
+  const next = !item ? marker
+    : item[1] + (item[2] ?? `${Number(item[3]) + 1}${item[4]}`) + item[5] + (item[6] ? "[ ] " : "");
+  return { range: { start: head, end: head }, text: `\n${next}` };
 }
 
 /** Structural actions supported by the contextual table controls. */

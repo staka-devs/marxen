@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LabelKey } from "../../contracts/localization";
 import { useI18n } from "../i18n/I18nProvider";
-import { Bold, Italic, Strikethrough, Code, ListTodo, Table2, Link, Image, Undo2, Redo2, CornerDownLeft } from "lucide-react";
+import { Bold, Italic, Strikethrough, Code, ListTodo, Table2, Link, Image, Undo2, Redo2, CornerDownLeft, ListPlus } from "lucide-react";
 import { StyledSelect } from "../ui/select";
 import type { FormatKind, TableAction, TableCellContext } from "../../domain/markdown-gui";
 
@@ -26,6 +26,9 @@ interface Props {
   hardBreakOnEnter: boolean;
   /** Persist the Markdown Enter preference. */
   onHardBreakOnEnter: (enabled: boolean) => void;
+  continueListOnEnter: boolean;
+  /** Persist the list-continuation Enter preference. */
+  onContinueListOnEnter: (enabled: boolean) => void;
   disabled?: boolean;
 }
 
@@ -60,6 +63,7 @@ export function GuiToolbar(props: Props) {
       <button type="button" disabled={disabled} onClick={() => setTableOpen((open) => !open)} className={style} aria-label={t("表を挿入する")} aria-expanded={tableOpen} title={t("表")}><Table2 size={14} /></button>
       <span className="mx-1 h-4 border-l border-border" />
       <button type="button" disabled={disabled} onClick={() => props.onHardBreakOnEnter(!props.hardBreakOnEnter)} aria-pressed={props.hardBreakOnEnter} aria-label={t("EnterでMarkdown改行")} title={t("EnterでMarkdown改行")} className={`${style} gap-1 ${props.hardBreakOnEnter ? "bg-primary/10 text-primary" : ""}`}><CornerDownLeft size={14} /><span className="whitespace-nowrap text-[11px]">{t("Markdown改行")}</span></button>
+      <button type="button" disabled={disabled} onClick={() => props.onContinueListOnEnter(!props.continueListOnEnter)} aria-pressed={props.continueListOnEnter} aria-label={t("Enterで箇条書きを続ける")} title={t("Enterで箇条書きを続ける")} className={`${style} gap-1 ${props.continueListOnEnter ? "bg-primary/10 text-primary" : ""}`}><ListPlus size={14} /><span className="whitespace-nowrap text-[11px]">{t("リスト継続")}</span></button>
       <span className="mx-1 h-4 border-l border-border" />
       <button type="button" disabled={disabled} onClick={props.onUndo} className={style} aria-label={t("元に戻す")} title={t("元に戻す")}><Undo2 size={14} /></button>
       <button type="button" disabled={disabled} onClick={props.onRedo} className={style} aria-label={t("やり直す")} title={t("やり直す")}><Redo2 size={14} /></button>

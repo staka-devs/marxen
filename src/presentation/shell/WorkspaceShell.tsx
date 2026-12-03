@@ -564,7 +564,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
     setEditorFocus((previous) => ({ path, sequence: (previous?.sequence ?? 0) + 1 }));
   }
   /** Vim key routing with optimistic ranges and mapping-first execution. */
-  const vim = useVimEditing({ desktop, navBasis, hardBreakOnEnter: preferences.hardBreakOnEnter, notify: setNotice, session });
+  const vim = useVimEditing({ desktop, navBasis, hardBreakOnEnter: preferences.hardBreakOnEnter, continueListOnEnter: preferences.continueListOnEnter, notify: setNotice, session });
   /** Workspace lifecycle: entries, search, events, runtime, grid, config. */
   const workspace = useWorkspace({
     desktop,
@@ -1131,6 +1131,8 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
           onRedo={() => void session.handleRedo()}
           hardBreakOnEnter={preferences.hardBreakOnEnter}
           onHardBreakOnEnter={(enabled) => updatePreferences({ ...preferences, hardBreakOnEnter: enabled })}
+          continueListOnEnter={preferences.continueListOnEnter}
+          onContinueListOnEnter={(enabled) => updatePreferences({ ...preferences, continueListOnEnter: enabled })}
           disabled={!desktop}
         />}
         {editorMenu.state && <EditorMenu {...editorMenu.state} markdown={activeIsMarkdown} disabled={!desktop} onDismiss={editorMenu.dismiss} onAction={(action) => void editorMenu.act(action)} onFormat={(kind) => void editorMenu.format(kind)} />}

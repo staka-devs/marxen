@@ -6,7 +6,7 @@ import { tableCellAt } from "../../domain/markdown-gui";
 afterEach(cleanup);
 /** Build the used toolbar callbacks for interaction assertions. */
 function toolbarProps() {
-  return { onFormat: vi.fn(), onCheckbox: vi.fn(), onTable: vi.fn(), onTableAction: vi.fn(), tableCell: null, onLink: vi.fn(), onImage: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), hardBreakOnEnter: false, onHardBreakOnEnter: vi.fn() };
+  return { onFormat: vi.fn(), onCheckbox: vi.fn(), onTable: vi.fn(), onTableAction: vi.fn(), tableCell: null, onLink: vi.fn(), onImage: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), hardBreakOnEnter: false, onHardBreakOnEnter: vi.fn(), continueListOnEnter: true, onContinueListOnEnter: vi.fn() };
 }
 
 it("exposes formatting and the controlled saved Enter toggle without an overflow menu", () => {
@@ -18,6 +18,9 @@ it("exposes formatting and the controlled saved Enter toggle without an overflow
   expect(props.onHardBreakOnEnter).toHaveBeenCalledWith(true);
   view.rerender(<GuiToolbar {...props} hardBreakOnEnter />);
   expect(screen.getByRole("button", { name: "EnterでMarkdown改行" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Enterで箇条書きを続ける" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Enterで箇条書きを続ける" }));
+  expect(props.onContinueListOnEnter).toHaveBeenCalledWith(false);
 });
 
 it("uses sensible table dimensions and submits explicitly chosen values", () => {

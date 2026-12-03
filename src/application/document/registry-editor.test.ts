@@ -96,6 +96,18 @@ describe("serialized editor Enter and table navigation", () => {
     expect(mapped.events).toEqual(["key:<CR>@4"]);
     expect(mapped.transport.fetchCursor).not.toHaveBeenCalled();
   });
+  it("continues a list item instead of sending Enter, and leaves prose and mappings to Vim", async () => {
+    const list = fixture("- 買い物");
+    await list.client.routeEditorEnter("doc", false, false, vi.fn(), true);
+    expect(list.text()).toBe("- 買い物\n- ");
+    expect(list.events).toEqual(["edit:4", "cursor:8@5"]);
+    const prose = fixture("prose");
+    await prose.client.routeEditorEnter("doc", false, false, vi.fn(), true);
+    expect(prose.events).toEqual(["key:<CR>@4"]);
+    const mapped = fixture("- 買い物", "insert", true);
+    await mapped.client.routeEditorEnter("doc", false, false, vi.fn(), true);
+    expect(mapped.events).toEqual(["key:<CR>@4"]);
+  });
   it("rejects stale actual mode/cursor before modifying or sending Enter", async () => {
     const { client, transport, events } = fixture();
     transport.fetchCursor.mockResolvedValue({ documentId: "doc", revision: 5, anchor: 5, head: 5 });
