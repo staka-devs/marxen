@@ -106,12 +106,15 @@ describe("block option grammar", () => {
   });
 
   it("keeps a renamed column's roles and leaves other columns alone", () => {
-    const options = { view: "table" as const, sort: "状態 desc, メモ", filter: "状態 = 完了; メモ ~ a", group: "状態", date: "期限", hide: ["状態", "メモ"], calc: "状態 = count", template: "状態 = 未着手", formula: ['表示 = prop("状態") + "!"'], relation: ["状態 -> 段階"], rollup: ["件数 = 状態.名前 count"] };
+    const own = { sort: "状態 desc, メモ", filter: "状態 = 完了; メモ ~ a", group: "状態", date: "期限", hide: "状態, メモ" };
+    const views = [{ name: "", kind: "table" as const, settings: own }, { name: "ボード", kind: "board" as const, settings: { group: "状態" } }];
+    const options = { view: "table" as const, views, calc: "状態 = count", template: "状態 = 未着手", formula: ['表示 = prop("状態") + "!"'], relation: ["状態 -> 段階"], rollup: ["件数 = 状態.名前 count"] };
     expect(renamedColumnOptions(options, "状態", "進み")).toEqual({
-      sort: "進み desc, メモ", filter: "進み = 完了; メモ ~ a", group: "進み", hide: "進み, メモ", calc: "進み = count", template: "進み = 未着手",
+      views: [{ ...views[0], settings: { ...own, sort: "進み desc, メモ", filter: "進み = 完了; メモ ~ a", group: "進み", hide: "進み, メモ" } }, { ...views[1], settings: { group: "進み" } }],
+      calc: "進み = count", template: "進み = 未着手",
       formula: ['表示 = prop("進み") + "!"'], relation: ["進み -> 段階"], rollup: ["件数 = 進み.名前 count"],
     });
-    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ sort: "状態 desc, 備考", filter: "状態 = 完了; 備考 ~ a", hide: "状態, 備考" });
+    expect(renamedColumnOptions(options, "メモ", "備考")).toEqual({ views: [{ ...views[0], settings: { ...own, sort: "状態 desc, 備考", filter: "状態 = 完了; 備考 ~ a", hide: "状態, 備考" } }, views[1]] });
   });
 
   it("totals a column, renames options and colors them", () => {

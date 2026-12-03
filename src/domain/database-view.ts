@@ -3,7 +3,7 @@
 // already capped; everything here is pure and works on one loaded page.
 
 import type { DatabaseColumn, DatabaseRow, DatabaseTable } from "../contracts/contracts";
-import type { DatabaseOptionUpdate, DatabaseOptions } from "./database-block";
+import type { DatabaseOptionUpdate, DatabaseOptions, DatabaseViewConfig } from "./database-block";
 import { renamedFormula } from "./database-formula";
 
 /** How a column's values are edited and compared; the add-column menu lists them in this order. */
@@ -277,19 +277,28 @@ export function monthGrid(month: string): string[][] {
   return weeks;
 }
 
-/** Option changes that keep a renamed column's sort, filter, board, calendar and hidden roles. */
+/** One view's settings with a renamed column's sort, filter, group, chart, date and hidden roles kept. */
+function renamedViewSettings(settings: DatabaseViewConfig["settings"], from: string, to: string): DatabaseViewConfig["settings"] {
+  const next = { ...settings };
+  const sorts = parseSorts(settings.sort);
+  if (sorts.some(({ column }) => column === from)) next.sort = formatSorts(sorts.map((sort) => (sort.column === from ? { ...sort, column: to } : sort))) ?? undefined;
+  const filters = parseFilters(settings.filter);
+  if (filters.some(({ column }) => column === from)) next.filter = formatFilters(filters.map((filter) => (filter.column === from ? { ...filter, column: to } : filter))) ?? undefined;
+  if (settings.group === from) next.group = to;
+  const chart = /^\s*(.+?)(\s+[A-Za-z]+)?\s*$/.exec(settings.chart ?? "");
+  if (chart?.[1] === from) next.chart = `${to}${chart[2] ?? ""}`;
+  if (settings.date === from) next.date = to;
+  if (settings.end === from) next.end = to;
+  const hidden = splitValues(settings.hide ?? "");
+  if (hidden.includes(from)) next.hide = hidden.map((name) => (name === from ? to : name)).join(", ");
+  return next;
+}
+
+/** Option changes that keep a renamed column's roles in every view and block-wide setting. */
 export function renamedColumnOptions(options: DatabaseOptions, from: string, to: string): DatabaseOptionUpdate {
   const update: DatabaseOptionUpdate = {};
-  const sorts = parseSorts(options.sort);
-  if (sorts.some(({ column }) => column === from)) update.sort = formatSorts(sorts.map((sort) => (sort.column === from ? { ...sort, column: to } : sort)));
-  const filters = parseFilters(options.filter);
-  if (filters.some(({ column }) => column === from)) update.filter = formatFilters(filters.map((filter) => (filter.column === from ? { ...filter, column: to } : filter)));
-  if (options.group === from) update.group = to;
-  const chart = /^\s*(.+?)(\s+[A-Za-z]+)?\s*$/.exec(options.chart ?? "");
-  if (chart?.[1] === from) update.chart = `${to}${chart[2] ?? ""}`;
-  if (options.date === from) update.date = to;
-  if (options.end === from) update.end = to;
-  if (options.hide?.includes(from)) update.hide = options.hide.map((name) => (name === from ? to : name)).join(", ");
+  const views = options.views.map((view) => ({ ...view, settings: renamedViewSettings(view.settings, from, to) }));
+  if (JSON.stringify(views) !== JSON.stringify(options.views)) update.views = views;
   for (const key of ["calc", "template", "format", "widths"] as const) {
     const pairs = parsePairs(options[key]);
     if (pairs.some(([column]) => column === from)) update[key] = formatPairs(pairs.map(([column, value]) => [column === from ? to : column, value]));

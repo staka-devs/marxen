@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import type { DatabaseSource, DatabaseTable } from "../../contracts/contracts";
 import { hydrateDatabases } from "./hydrate-databases";
 
@@ -11,6 +11,17 @@ const table: DatabaseTable = {
   ],
   truncated: false,
 };
+
+/** Settings of one view in the views the database last wrote into its block. */
+function saved(save: Mock, index = 0): Record<string, string> {
+  const views = [...save.mock.calls].reverse().map((call) => call[0]?.views).find(Boolean);
+  return views?.[index]?.settings;
+}
+
+/** Click the tab, or the add-view menu entry, with this text. */
+function choose(root: HTMLElement, selector: string, text: string): void {
+  [...root.querySelectorAll<HTMLButtonElement>(selector)].find((item) => item.textContent === text)!.click();
+}
 
 /** Mount one database block the way the render pipeline emits it. */
 function mount(source: string): HTMLElement {
@@ -86,8 +97,14 @@ describe("hydrateDatabases", () => {
     const days = [...root.querySelectorAll<HTMLElement>(".marxen-calendar-day")];
     expect(days.filter((day) => day.querySelector(".marxen-board-card")).map((day) => day.querySelector(".marxen-calendar-date")!.textContent)).toEqual(["3", "24"]);
 
-    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "ギャラリー")!.click();
+    expect([...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["カレンダー"]);
+    root.querySelector<HTMLButtonElement>('[aria-label="ビューを追加"]')!.click();
+    choose(root, ".marxen-database-popover button", "ギャラリー");
+    expect([...root.querySelectorAll('[role="tab"]')].map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([["カレンダー", "false"], ["ギャラリー", "true"]]);
     expect(root.querySelectorAll(".marxen-gallery .marxen-board-card").length).toBe(2);
+    choose(root, '[role="tab"]', "カレンダー");
+    expect(root.querySelector(".marxen-calendar-day")).not.toBeNull();
+    choose(root, '[role="tab"]', "ギャラリー");
     const search = root.querySelector<HTMLInputElement>(".marxen-database-search")!;
     search.value = "掃";
     search.dispatchEvent(new Event("input"));
@@ -146,27 +163,56 @@ describe("hydrateDatabases editing without the block source", () => {
     /** Read the header buttons as currently drawn. */
     const header = () => [...root.querySelectorAll<HTMLButtonElement>(".marxen-database-column")];
     header()[0].click();
-    expect(save).toHaveBeenLastCalledWith({ sort: "名前" });
+    expect(saved(save)).toEqual({ sort: "名前" });
     header()[0].click();
-    expect(save).toHaveBeenLastCalledWith({ sort: "名前 desc" });
+    expect(saved(save)).toEqual({ sort: "名前 desc" });
     expect([...root.querySelectorAll<HTMLInputElement>('input[data-column="名前"]')].map((input) => input.value)).toEqual(["買い物", "掃除"]);
     header()[0].click();
-    expect(save).toHaveBeenLastCalledWith({ sort: null });
-    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "ボード")!.click();
-    expect(save).toHaveBeenLastCalledWith({ view: "board" });
+    expect(saved(save)).toEqual({});
+    root.querySelector<HTMLButtonElement>('[aria-label="ビューを追加"]')!.click();
+    choose(root, ".marxen-database-popover button", "ボード");
+    expect(save).toHaveBeenLastCalledWith({ views: [{ name: "", kind: "table", settings: {} }, { name: "ボード", kind: "board", settings: {} }] });
     const group = root.querySelector<HTMLSelectElement>(".marxen-database-select")!;
     group.value = "担当";
     group.dispatchEvent(new Event("change"));
-    expect(save).toHaveBeenLastCalledWith({ group: "担当" });
+    expect(saved(save, 1)).toEqual({ group: "担当" });
     expect([...root.querySelectorAll<HTMLElement>(".marxen-board-lane")].map((lane) => lane.dataset.value)).toEqual(["A", "B", ""]);
   });
 
+  it("renames, changes, duplicates and deletes the shown view from its tab", async () => {
+    const root = mount("sqlite: views.db\nview: すべて (table)\n  sort: 名前\nview: board");
+    const save = vi.fn();
+    await hydrateDatabases(root, { query: vi.fn().mockResolvedValue(tasks), edit: vi.fn() }, undefined, undefined, save);
+    /** Open the shown tab's own menu. */
+    const menu = () => {
+      root.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!.click();
+      return root.querySelector<HTMLElement>(".marxen-database-popover")!;
+    };
+    const name = menu().querySelector("input")!;
+    name.value = "名前順";
+    name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(save).toHaveBeenLastCalledWith({ views: [{ name: "名前順", kind: "table", settings: { sort: "名前" } }, { name: "", kind: "board", settings: {} }] });
+    const layout = menu().querySelector("select")!;
+    layout.value = "list";
+    layout.dispatchEvent(new Event("change"));
+    expect(root.querySelector(".marxen-list")).not.toBeNull();
+    choose(menu(), "button", "ビューを複製");
+    expect([...root.querySelectorAll('[role="tab"]')].map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([["名前順", "false"], ["名前順のコピー", "true"], ["ボード", "false"]]);
+    expect(saved(save, 1)).toEqual({ sort: "名前" });
+    choose(menu(), "button", "ビューを削除");
+    expect(save.mock.lastCall![0].views.map((view: { name: string }) => view.name)).toEqual(["名前順", ""]);
+    choose(root, '[role="tab"]', "ボード");
+    choose(menu(), "button", "ビューを削除");
+    expect(save.mock.lastCall![0].views).toHaveLength(1);
+    expect(menu().querySelector<HTMLButtonElement>(".marxen-database-danger")!.disabled).toBe(true);
+  });
+
   it("adds typed columns, renames them with their view settings and deletes only on a second press", async () => {
-    const root = mount("sqlite: a.db\nview: board\ngroup: 状態");
+    const root = mount("sqlite: a.db\nview: board\n  group: 状態\nview: table");
     const save = vi.fn();
     const viewer = { query: vi.fn().mockResolvedValue(tasks), edit: vi.fn().mockResolvedValue(tasks) };
     await hydrateDatabases(root, viewer, undefined, undefined, save);
-    [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "表")!.click();
+    choose(root, '[role="tab"]', "表");
 
     root.querySelector<HTMLButtonElement>("th.marxen-database-actions button")!.click();
     const form = root.querySelector(".marxen-database-popover")!;
@@ -181,7 +227,7 @@ describe("hydrateDatabases editing without the block source", () => {
     menu.querySelector("input")!.value = "段階";
     menu.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(viewer.edit).toHaveBeenLastCalledWith(expect.anything(), { kind: "renameColumn", column: "状態", name: "段階" });
-    await vi.waitFor(() => expect(save).toHaveBeenLastCalledWith({ group: "段階" }));
+    await vi.waitFor(() => expect(saved(save)).toEqual({ group: "段階" }));
 
     root.querySelectorAll<HTMLButtonElement>(".marxen-database-more")[0].click();
     const remove = root.querySelector<HTMLButtonElement>(".marxen-database-danger")!;
@@ -257,13 +303,13 @@ describe("hydrateDatabases with Notion-style properties", () => {
     const value = root.querySelector<HTMLInputElement>(".marxen-database-popover input")!;
     value.value = "急ぎ";
     press(value, "Enter");
-    expect(save).toHaveBeenLastCalledWith({ filter: "タグ ~ 急ぎ" });
+    expect(saved(save).filter).toBe("タグ ~ 急ぎ");
     expect([...root.querySelectorAll<HTMLInputElement>('input[data-column="名前"]')].map((input) => input.value)).toEqual(["買い物"]);
 
     [...root.querySelectorAll<HTMLButtonElement>(".marxen-database-toolbar button")].find((item) => item.textContent === "プロパティ")!.click();
     const boxes = [...root.querySelectorAll<HTMLInputElement>(".marxen-database-property input")];
     boxes[2].click();
-    expect(save).toHaveBeenLastCalledWith({ hide: "タグ" });
+    expect(saved(save).hide).toBe("タグ");
     expect([...root.querySelectorAll(".marxen-database-column")].map((head) => head.textContent)).toEqual(["名前", "優先度"]);
   });
 
@@ -306,7 +352,7 @@ describe("hydrateDatabases with Notion-style properties", () => {
     second.querySelector<HTMLSelectElement>("select")!.value = "優先度";
     second.querySelector<HTMLInputElement>("input")!.value = "高";
     press(second.querySelector("input")!, "Enter");
-    expect(save).toHaveBeenLastCalledWith({ filter: "名前 ~ 買; 優先度 = 高" });
+    expect(saved(save).filter).toBe("名前 ~ 買; 優先度 = 高");
     expect(root.querySelectorAll("tbody tr").length).toBe(1);
 
     const calc = root.querySelector<HTMLSelectElement>(".marxen-database-calc select")!;
@@ -418,7 +464,7 @@ describe("hydrateDatabases with Notion-style properties", () => {
     const second = root.querySelectorAll(".marxen-database-condition")[1];
     second.querySelector<HTMLInputElement>("input")!.value = "掃除";
     press(second.querySelector("input")!, "Enter");
-    expect(save).toHaveBeenLastCalledWith({ filter: "名前 = 買い物 || 名前 = 掃除" });
+    expect(saved(save).filter).toBe("名前 = 買い物 || 名前 = 掃除");
     expect(root.querySelectorAll("tbody tr").length).toBe(2);
 
     toolbar(root, "並べ替え");
@@ -428,10 +474,10 @@ describe("hydrateDatabases with Notion-style properties", () => {
     keys[0].querySelectorAll("select")[1].value = "desc";
     keys[1].querySelectorAll("select")[0].value = "名前";
     panelButton(root, "適用");
-    expect(save).toHaveBeenLastCalledWith({ sort: "優先度 desc, 名前" });
+    expect(saved(save).sort).toBe("優先度 desc, 名前");
 
     choose(root.querySelector<HTMLSelectElement>('.marxen-database-toolbar select[aria-label="グループ"]')!, "優先度");
-    expect(save).toHaveBeenLastCalledWith({ group: "優先度" });
+    expect(saved(save).group).toBe("優先度");
     expect([...root.querySelectorAll(".marxen-database-group-heading")].map((heading) => heading.textContent)).toEqual(["高1", "未設定1"]);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDatabaseBlock, withDatabaseOptions } from "./database-block";
+import { optionsForView, parseDatabaseBlock, withDatabaseOptions } from "./database-block";
 
 describe("parseDatabaseBlock", () => {
   it("reads a folder source", () => {
@@ -39,16 +39,38 @@ describe("parseDatabaseBlock", () => {
   });
 });
 
-describe("withDatabaseOptions", () => {
-  const block = ["```database", "view: table", "sort: 期限", "CREATE TABLE タスク (", "  view: TEXT", ")", "```"].join("\n");
-
-  it("replaces, adds and removes option lines before the SQL and keeps the rest", () => {
-    expect(withDatabaseOptions(block, { view: "board", group: "状態", sort: null })).toBe(["```database", "view: board", "group: 状態", "CREATE TABLE タスク (", "  view: TEXT", ")", "```"].join("\n"));
-    expect(parseDatabaseBlock(withDatabaseOptions(block, { sort: "期限 desc" }).split("\n").slice(1, -1).join("\n"))).toMatchObject({ options: { sort: "期限 desc" } });
+describe("database views", () => {
+  it("reads each added view with its own indented settings", () => {
+    const parsed = parseDatabaseBlock("sqlite: a.db\nview: すべて (table)\n  sort: 期限\nview: 進行中 (board)\n  group: 状態\n  filter: 状態 != 完了\nview: calendar\ncalc: 金額 = sum");
+    expect(parsed).toMatchObject({ ok: true, options: { view: "table", sort: "期限", calc: "金額 = sum" } });
+    if (!parsed.ok) return;
+    expect(parsed.options.views).toEqual([
+      { name: "すべて", kind: "table", settings: { sort: "期限" } },
+      { name: "進行中", kind: "board", settings: { group: "状態", filter: "状態 != 完了" } },
+      { name: "", kind: "calendar", settings: {} },
+    ]);
+    expect(optionsForView(parsed.options, 1)).toMatchObject({ view: "board", group: "状態", filter: "状態 != 完了", sort: undefined, calc: "金額 = sum" });
   });
 
-  it("adds options before the closing fence of a block without SQL", () => {
-    expect(withDatabaseOptions("```database\nfolder: .\n```", { date: "日付" })).toBe("```database\nfolder: .\ndate: 日付\n```");
-    expect(withDatabaseOptions("folder: .", { view: "list\nsqlite: x.db" })).toBe("folder: .\nview: list sqlite: x.db");
+  it("starts with one table view and gives older unindented settings to the first view", () => {
+    expect(parseDatabaseBlock("folder: .")).toMatchObject({ options: { views: [{ name: "", kind: "table", settings: {} }] } });
+    expect(parseDatabaseBlock("folder: .\nview: board\ngroup: 状態")).toMatchObject({ options: { views: [{ kind: "board", settings: { group: "状態" } }] } });
+    expect(parseDatabaseBlock("folder: .\nview: 買い物")).toMatchObject({ options: { views: [{ name: "買い物", kind: "table" }] } });
+  });
+});
+
+describe("withDatabaseOptions", () => {
+  const block = ["```database", "view: board", "group: 状態", "calc: 金額 = sum", "CREATE TABLE タスク (", "  view: TEXT", ")", "```"].join("\n");
+
+  it("rewrites every view line in place and keeps the rest", () => {
+    const views = [{ name: "", kind: "board" as const, settings: { group: "状態" } }, { name: "今月", kind: "calendar" as const, settings: { date: "期限", filter: "完了 = false" } }];
+    expect(withDatabaseOptions(block, { views })).toBe(["```database", "view: board", "  group: 状態", "view: 今月 (calendar)", "  date: 期限", "  filter: 完了 = false", "calc: 金額 = sum", "CREATE TABLE タスク (", "  view: TEXT", ")", "```"].join("\n"));
+    const body = withDatabaseOptions(block, { views }).split("\n").slice(1, -1).join("\n");
+    expect(parseDatabaseBlock(body)).toMatchObject({ options: { views } });
+  });
+
+  it("replaces, adds and removes block-wide lines before the SQL or closing fence", () => {
+    expect(withDatabaseOptions(block, { calc: null, widths: "名前 = 200" })).toBe(["```database", "view: board", "group: 状態", "widths: 名前 = 200", "CREATE TABLE タスク (", "  view: TEXT", ")", "```"].join("\n"));
+    expect(withDatabaseOptions("```database\nfolder: .\n```", { views: [{ name: "a\nb", kind: "list", settings: {} }] })).toBe("```database\nfolder: .\nview: a b (list)\n```");
   });
 });
