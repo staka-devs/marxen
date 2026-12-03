@@ -54,6 +54,13 @@ test("line numbers sit on rendered code lines, keep clear of the text and never 
   expect(layout.overlap).toBeLessThanOrEqual(0);
 });
 
+/** Add a database view with the given layout through its "+" menu, as a user does. */
+async function addView(page: Page, layout: string): Promise<void> {
+  const database = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await database.getByRole("button", { name: "ビューを追加" }).click();
+  await database.locator(".marxen-database-popover").getByRole("button", { name: layout, exact: true }).click();
+}
+
 test("a database is used through its own UI and never turns into its SQL", async ({ page }) => {
   await page.goto("/tests/live/harness/live.html");
   await page.evaluate(() => window.__harness.setValue(["# タスク", "", "```database", "CREATE TABLE タスク (名前 TEXT, 状態 TEXT)", "```", "", "末尾"].join("\n")));
@@ -68,8 +75,8 @@ test("a database is used through its own UI and never turns into its SQL", async
   await page.keyboard.press("Enter");
   await expect(database.locator('input[data-column="状態"]')).toHaveValue("todo");
   await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
-  await database.getByRole("tab", { name: "ボード" }).click();
-  await expect.poll(() => page.evaluate(() => window.__harness.getValue())).toContain("view: board\nCREATE TABLE");
+  await addView(page, "ボード");
+  await expect.poll(() => page.evaluate(() => window.__harness.getValue())).toContain("view: table\nview: ボード (board)\nCREATE TABLE");
   await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-board-lane')).toHaveCount(2);
   await expect(page.locator(".cm-line", { hasText: "CREATE TABLE" })).toHaveCount(0);
 });
@@ -92,7 +99,7 @@ test("select options are picked from a list, group the board and keep the editor
   }
   await page.keyboard.press("Escape");
   await expect(database.locator('[data-column="タグ"] .marxen-option')).toHaveText(["UI", "急ぎ"]);
-  await database.getByRole("tab", { name: "ボード" }).click();
+  await addView(page, "ボード");
   const board = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
   await expect(board.locator(".marxen-board-lane")).toHaveCount(2);
   for (let index = 0; index < 3; index += 1) await board.locator(".marxen-board-lane").last().locator(".marxen-database-add-row").click();
@@ -113,7 +120,7 @@ test("formula columns follow edits, the footer totals them and the timeline draw
   await expect(database.locator("tbody .marxen-database-readonly")).toHaveText("42");
   await database.locator(".marxen-database-calc select").nth(3).selectOption("sum");
   await expect(database.locator(".marxen-database-calc-value")).toHaveText("42");
-  await database.getByRole("tab", { name: "タイムライン" }).click();
+  await addView(page, "タイムライン");
   await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-timeline-bar')).toHaveText("設計");
 });
 
@@ -137,13 +144,13 @@ test("grouped tables, yen totals, list formulas and the chart and form views wor
   await expect(database.locator(".marxen-database-group-heading").first()).toHaveText("進行中1");
   await expect(database.locator(".marxen-database-calc-value")).toContainText("1,200");
   await expect(database.locator("tbody .marxen-database-readonly")).toHaveText("1");
-  await database.getByRole("tab", { name: "グラフ" }).click();
+  await addView(page, "グラフ");
   await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-chart-row').first()).toHaveText("進行中1");
-  await page.locator('[data-marxen-kind="database"][data-hydrated="true"]').getByRole("tab", { name: "フォーム" }).click();
+  await addView(page, "フォーム");
   const form = page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-database-form');
   await form.getByLabel("名前").fill("椅子");
   await form.getByRole("button", { name: "送信" }).click();
-  await expect.poll(() => harnessValue(page)).toContain("view: form");
+  await expect.poll(() => harnessValue(page)).toContain("view: フォーム (form)");
   await page.locator('[data-marxen-kind="database"][data-hydrated="true"]').getByRole("tab", { name: "表" }).click();
   await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] tbody [data-column="名前"]')).toHaveCount(2);
 });
