@@ -239,7 +239,7 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
     if (!isolationGateway) throw new LocalizedError(READONLY_MESSAGE);
     const result = await stageNonAskProposal(isolationGateway, copyId, proposal, mode, t);
     setReviewMessage(null);
-    setReviewStatus(result.drifted ? message("文書が更新されています。選択範囲を指定し直してください。") : result.statusMessage);
+    setReviewStatus(result.drifted ? message("AI の変更とあなたの編集が同じ場所で重なっています。選択範囲を指定し直してください。") : result.statusMessage);
     setDiffs(result.diffs);
     let files: import("../../../contracts/isolation-contracts").StagedNewFile[] = [];
     try {
@@ -461,7 +461,7 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
         setNewFiles([]);
       }
       setReviewMessage(null);
-      setReviewStatus(fetched.some((diff) => diff.drifted) ? message("文書が更新されています。選択範囲を指定し直してください。") : null);
+      setReviewStatus(fetched.some((diff) => diff.drifted) ? message("AI の変更とあなたの編集が同じ場所で重なっています。選択範囲を指定し直してください。") : null);
     } catch (cause) {
       setReviewMessage(localizedFailure(cause, describeIsolationError));
     } finally {
@@ -518,7 +518,7 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
    */
   async function applyStaged(copyId: string, stagedDiffs: IsolationDiff[], stagedFiles: typeof newFiles) {
     if (stagedDiffs.some((diff) => diff.drifted)) {
-      setReviewMessage(message("文書が更新されています。選択範囲を指定し直してください。"));
+      setReviewMessage(message("AI の変更とあなたの編集が同じ場所で重なっています。選択範囲を指定し直してください。"));
       return;
     }
     setReviewBusy(true);

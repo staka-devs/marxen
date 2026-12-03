@@ -28,7 +28,7 @@ use crate::contracts::{
     ContractError, DocumentId, DocumentSnapshot, EditRequest, EditSource, Revision, TextEdit,
     Utf16Offset, Utf16Range, WorkspaceError,
 };
-use crate::domain::storage::{self, Fingerprint};
+use crate::domain::storage;
 
 use std::collections::{HashMap, HashSet};
 
@@ -52,7 +52,6 @@ struct CopyBase {
     revision: Revision,
     relative_path: Option<String>,
     staging_rel: String,
-    base_disk: Option<Fingerprint>,
     base_text: String,
     scopes: Vec<Utf16Range>,
     full_document: bool,
@@ -334,10 +333,6 @@ impl IsolationManager {
                 if let Some(rel) = &relative_path {
                     reject_forbidden_relative(rel)?;
                 }
-                let base_disk: Option<Fingerprint> = match actor.path().as_ref() {
-                    Some(path) => self.storage.disk_fingerprint(path)?,
-                    None => None,
-                };
                 let staging_rel = match &relative_path {
                     Some(rel) => rel.clone(),
                     None => format!("{doc_key}.md"),
@@ -378,7 +373,6 @@ impl IsolationManager {
                     revision: snapshot.revision,
                     relative_path: relative_path.clone(),
                     staging_rel,
-                    base_disk,
                     base_text: snapshot.text.clone(),
                     scopes: merged.clone(),
                     full_document,
@@ -623,6 +617,39 @@ impl IsolationManager {
         Ok(out)
     }
 
+    /// AI edits in base offsets: changed scopes, or the exact changes of a full-document rewrite.
+    fn planned_edits(base: &CopyBase, staged: &str) -> Result<Vec<TextEdit>, WorkspaceError> {
+        let sections = Self::scope_replacements(base, staged)?;
+        if base.full_document {
+            // Separate edits per changed spot let a rewrite merge with user edits elsewhere.
+            return Ok(crate::domain::merge::text_changes(&base.base_text, staged)
+                .unwrap_or_else(|| minimal_edit(&base.base_text, staged).into_iter().collect()));
+        }
+        let mut edits = Vec::new();
+        for (range, body) in sections {
+            let base_slice = utf16_slice(&base.base_text, &range)
+                .map_err(|error| WorkspaceError::Contract { error })?;
+            if body != base_slice {
+                edits.push(TextEdit { range, text: body });
+            }
+        }
+        Ok(edits)
+    }
+
+    /// AI edits moved onto `live`; None when the user changed text one of them touches.
+    fn merged_edits(
+        base: &CopyBase,
+        staged: &str,
+        live: &str,
+    ) -> Result<Option<Vec<TextEdit>>, WorkspaceError> {
+        let edits = Self::planned_edits(base, staged)?;
+        Ok(crate::domain::merge::rebase_edits(
+            &base.base_text,
+            live,
+            &edits,
+        ))
+    }
+
     /// Diff registered scopes against current staging (read-only). Allowed
     /// while a run is active, but the result may go stale as the agent keeps
     /// writing; always re-fetch after the run settles before approving.
@@ -644,7 +671,12 @@ impl IsolationManager {
             let staged_bytes = self.read_staging_bytes(copy, base)?;
             let staged_text =
                 String::from_utf8(staged_bytes).map_err(|_| WorkspaceError::InvalidUtf8)?;
-            let drifted = live.revision != base.revision || live.text != base.base_text;
+            // User edits since the copy are merged; only edits the AI change touches block approval.
+            let drifted = live.text != base.base_text
+                && !matches!(
+                    Self::merged_edits(base, &staged_text, &live.text),
+                    Ok(Some(_))
+                );
             match Self::scope_replacements(base, &staged_text) {
                 Ok(sections) => {
                     for (range, body) in sections {
@@ -1042,35 +1074,25 @@ impl IsolationManager {
             let mut plans = Vec::new();
             for (index, base) in copy.bases.iter().enumerate() {
                 let actor: &DocumentActor = workspace.actor(&base.document_id.0)?;
-                let sections = Self::scope_replacements(base, &staged[index])?;
-                let mut edits = Vec::new();
-                if base.full_document {
-                    if let Some(edit) = minimal_edit(&base.base_text, &staged[index]) {
-                        edits.push(edit);
-                    }
-                } else {
-                    for (range, body) in sections {
-                        let base_slice = utf16_slice(&base.base_text, &range)
-                            .map_err(|error| WorkspaceError::Contract { error })?;
-                        if body != base_slice {
-                            edits.push(TextEdit { range, text: body });
-                        }
-                    }
-                }
+                // Pick up Vim-side edits first, then move the AI edits past the user's own.
+                let synced = actor.sync_from_nvim().map_err(WorkspaceError::from)?;
+                let edits = Self::merged_edits(base, &staged[index], &synced.text)?
+                    .ok_or_else(|| stale(base.revision, synced.revision))?;
                 let live = actor
                     .preflight_edits(&EditRequest {
                         document_id: base.document_id.clone(),
-                        base_revision: base.revision,
+                        base_revision: synced.revision,
                         source: EditSource::Ai,
                         edits: edits.clone(),
                     })
                     .map_err(WorkspaceError::from)?;
-                if live.revision != base.revision || live.text != base.base_text {
+                if live.revision != synced.revision || live.text != synced.text {
                     return Err(stale(base.revision, live.revision));
                 }
                 if let Some(path) = actor.path().as_ref() {
+                    // Saves by the user since the copy are fine; only changes made outside the app conflict.
                     let current_disk = self.storage.disk_fingerprint(path)?;
-                    if current_disk != base.base_disk {
+                    if current_disk != actor.baseline() {
                         return Err(WorkspaceError::Conflict {
                             path: path.display().to_string(),
                         });
@@ -1176,7 +1198,12 @@ impl IsolationManager {
                 let actor = workspace.actor(&base.document_id.0)?;
                 match actor.undo() {
                     Ok(restored) => {
-                        outcome.rolled_back = restored.text == base.base_text;
+                        // Merged approvals start from the user's current text, not the copy's base.
+                        let before = plans
+                            .iter()
+                            .find(|plan| plan.index == position)
+                            .map(|plan| &plan.live.text);
+                        outcome.rolled_back = Some(&restored.text) == before;
                         outcome.revision = restored.revision;
                         if !outcome.rolled_back {
                             outcome.rollback_error =
