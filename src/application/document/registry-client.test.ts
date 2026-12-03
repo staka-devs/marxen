@@ -343,11 +343,22 @@ describe("execution-mode character routing", () => {
       throw new Error(`unexpected ${command}`);
     });
     const decision = await client.routeCharKey("doc_1", "j", { start: 0, end: 0 });
-    expect(decision).toEqual({ action: "vim", snapshot: snapshot("doc_1", 1, "x") });
+    expect(decision).toEqual({ action: "vim", snapshot: snapshot("doc_1", 1, "x"), waiting: false });
     const order = mockedInvoke.mock.calls.map(([command]) => command);
-    expect(order).toEqual(["fetch_mode", "has_nvim_mapping", "nvim_input"]);
+    expect(order).toEqual(["fetch_mode", "has_nvim_mapping", "nvim_input", "fetch_mode"]);
     expect(mockedInvoke).toHaveBeenNthCalledWith(2, "has_nvim_mapping", { documentId: "doc_1", mode: "i", lhs: "j" });
     expect(mockedInvoke).toHaveBeenNthCalledWith(3, "nvim_input", { documentId: "doc_1", baseRevision: 0, keys: "j" });
+  });
+
+  it("reports when Neovim still waits for the rest of a mapping", async () => {
+    const client = new RegistryClient(workspaceApi);
+    mockedInvoke.mockImplementation((command: string) => {
+      if (command === "fetch_mode") return Promise.resolve({ documentId: "doc_1", revision: 0, mode: "insert", waiting: mockedInvoke.mock.calls.length > 3 });
+      if (command === "has_nvim_mapping") return Promise.resolve(true);
+      if (command === "nvim_input") return Promise.resolve(snapshot("doc_1", 0, "x"));
+      throw new Error(`unexpected ${command}`);
+    });
+    await expect(client.routeCharKey("doc_1", " ", { start: 0, end: 0 })).resolves.toMatchObject({ action: "vim", waiting: true });
   });
 
   it("keeps the queue-owned pending prefix so multi-key mappings keep priority", async () => {
@@ -367,7 +378,7 @@ describe("execution-mode character routing", () => {
     await client.routeCharKey("doc_1", "j", { start: 0, end: 0 });
     await client.routeCharKey("doc_1", "j", { start: 1, end: 1 });
     expect(mockedInvoke).toHaveBeenNthCalledWith(2, "has_nvim_mapping", { documentId: "doc_1", mode: "i", lhs: "j" });
-    expect(mockedInvoke).toHaveBeenNthCalledWith(5, "has_nvim_mapping", { documentId: "doc_1", mode: "i", lhs: "jj" });
+    expect(mockedInvoke).toHaveBeenNthCalledWith(6, "has_nvim_mapping", { documentId: "doc_1", mode: "i", lhs: "jj" });
   });
 
   it("replaces the exact selected range for unclaimed keys", async () => {

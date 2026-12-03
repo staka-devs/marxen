@@ -97,7 +97,7 @@ export interface DocumentGateway {
     range: { start: number; end: number },
     onCopy?: (copy: YankCopy) => Promise<void>,
     beforeText?: string,
-  ): Promise<{ action: "vim"; snapshot: DocumentSnapshot; copyReady?: boolean } | { action: "gui"; snapshot: DocumentSnapshot }>;
+  ): Promise<{ action: "vim"; snapshot: DocumentSnapshot; copyReady?: boolean; waiting?: boolean } | { action: "gui"; snapshot: DocumentSnapshot }>;
   /** Apply one captured paste as a single serial task. */
   routeCapturedPaste(
     documentId: DocumentId,

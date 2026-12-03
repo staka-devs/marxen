@@ -185,6 +185,10 @@ pub struct ModeUpdate {
     #[serde(default)]
     #[ts(optional)]
     pub commands: Option<Vec<String>>,
+    /// Neovim holds typed keys that may still become a mapping (`timeoutlen`).
+    #[serde(default)]
+    #[ts(optional)]
+    pub waiting: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

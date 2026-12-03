@@ -188,6 +188,7 @@ fn validates_save_cursor_and_mode_against_exact_snapshot() {
         search_count: None,
         message: None,
         commands: None,
+        waiting: None,
     };
     assert!(matches!(
         validate_mode(&doc, &mode),
