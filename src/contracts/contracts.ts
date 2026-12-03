@@ -106,7 +106,12 @@ export type NvimConfig = { path: string | null, errors: Array<string>,
  * notation (for example `<F6>`), so the shell can compare them with its
  * serialized DOM key events without inventing a second mapping language.
  */
-copyKeys: { [key in string]: string }, };
+copyKeys: { [key in string]: string },
+/**
+ * Normal-mode keys mapped to `:Marxen <command>` in Neovim key notation
+ * (for example `<Space>f` to `hints`); the GUI runs them outside the editor too.
+ */
+appKeys: { [key in string]: string }, };
 export type CopyFormat = "markdown" | "text" | "rich" | "html";
 export type YankCopy = { format: CopyFormat,
 /**

@@ -170,6 +170,10 @@ impl Buffer for NativeBuffer {
     fn copy_keys(&self) -> Result<BTreeMap<String, String>, BufferError> {
         Ok(self.0.copy_keys()?)
     }
+    /// Return the Normal-mode `:Marxen` mappings of the active configuration.
+    fn app_keys(&self) -> Result<BTreeMap<String, String>, BufferError> {
+        Ok(self.0.app_keys()?)
+    }
     /// Read the session quickfix list for the GUI search tab.
     fn read_quickfix(&self) -> Result<crate::contracts::QuickfixList, BufferError> {
         Ok(self.0.read_quickfix()?)

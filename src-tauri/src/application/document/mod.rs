@@ -486,6 +486,16 @@ impl DocumentActor {
         Ok(state.nvim.copy_keys()?)
     }
 
+    /// Return the Normal-mode `:Marxen` mappings under the document lock.
+    pub fn app_keys(&self) -> Result<std::collections::BTreeMap<String, String>, ActorError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| ActorError::Nvim("document lock poisoned".into()))?;
+        Self::require_ready(&state)?;
+        Ok(state.nvim.app_keys()?)
+    }
+
     /// Return copy-binding diagnostics for the active native configuration.
     pub fn copy_key_errors(&self) -> Result<Vec<String>, ActorError> {
         let state = self
@@ -1129,6 +1139,7 @@ impl DocumentActor {
                 .chain(copy_errors)
                 .collect(),
             copy_keys,
+            app_keys: nvim.app_keys()?,
         };
         state.nvim = nvim;
         state.ready_yank = None;

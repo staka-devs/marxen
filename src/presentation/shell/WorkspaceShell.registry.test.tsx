@@ -1240,7 +1240,7 @@ it("leaves keys inside a working database to the database, not to Vim", async ()
   expect(mockedInvoke.mock.calls.filter(([command]) => String(command).startsWith("nvim_input"))).toHaveLength(0);
 });
 
-it("switches tabs with the go menu and opens letter hints with f outside the editor", async () => {
+it("switches tabs with the go menu and opens letter hints with <Leader>f outside the editor", async () => {
   await openWorkspace();
   fireEvent.click(screen.getByRole("button", { name: "メモ/a.md" }));
   await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# A"));
@@ -1252,7 +1252,8 @@ it("switches tabs with the go menu and opens letter hints with f outside the edi
   fireEvent.click(screen.getByRole("menuitem", { name: "移動" }));
   fireEvent.click(screen.getByRole("menuitem", { name: /前のタブ/ }));
   await vi.waitFor(() => expect(screen.getByTestId("editor-primary")).toHaveTextContent("# B"));
-  fireEvent.keyDown(document.body, { key: "f" });
+  fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+  fireEvent.keyDown(document.body, { key: "f", code: "KeyF" });
   // jsdom draws no boxes, so no control is labeled and nothing is left behind.
   expect(document.querySelector(".marxen-hints")).toBeNull();
 });

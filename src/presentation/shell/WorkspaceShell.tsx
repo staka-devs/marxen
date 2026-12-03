@@ -107,6 +107,7 @@ import { useWorkspace } from "./hooks/useWorkspace";
 import { useImageAttachments } from "./hooks/useImageAttachments";
 import { useAiStaging } from "./hooks/useAiStaging";
 import { showHints } from "../ui/hints";
+import { useAppKeys } from "./hooks/useAppKeys";
 import { movedIndex } from "../ui/list-keys";
 
 /**
@@ -833,6 +834,8 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
   /** Use the same invocation guards for captured tree contexts and the top menus. */
   function runTreeCommand(id: string, node: TreeNode, scope?: RootScope) { void workbench.run(id, treeTarget(node, scope)); }
   vimCommand.current = (id) => { if (workbench.command(id)?.enabled) void workbench.run(id); };
+  // Outside the editor the same vimrc mappings run here (hints are <Leader>f by default).
+  useAppKeys(workspace.appKeys, forwardVimCommand);
   useEffect(() => { setExplorerTarget(null); }, [workspace.generation]);
   useEffect(() => { if (workspace.createdTarget) setExplorerTarget(workspace.createdTarget); }, [workspace.createdTarget]);
   useEffect(() => {
@@ -849,12 +852,6 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
     /** Route only implemented workbench shortcuts, respecting IME, dialogs and form inputs. */
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
-      // Vimium's `f` outside the editor and text fields; inside the editor `f` stays Vim's.
-      if (!mod && !event.altKey && event.key === "f" && !event.isComposing && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('[role="dialog"],input,textarea,select,.cm-editor'))) {
-        event.preventDefault();
-        void workbench.run("hints");
-        return;
-      }
       if (!mod || event.isComposing || event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="dialog"],input,textarea,select'))) return;
       const key = event.key.toLowerCase();
       const id = key === "p" ? (event.shiftKey ? "palette-open" : "palette-quickopen") : key === "f" && !event.shiftKey ? "find-file" : key === "s" ? "file-save" : key === "," ? "palette-settings" : key === "i" && event.shiftKey ? "inline-chat" : key === "i" && event.altKey ? "palette-ai" : null;

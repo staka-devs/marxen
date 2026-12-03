@@ -43,7 +43,7 @@ const DEFINITIONS: Array<[string, WorkbenchMenu, LabelKey, string?]> = [
   ["inline-chat", "go", "インラインチャット", "Ctrl/Cmd+Shift+I"], ["palette-recovery", "go", "復旧一覧"],
   ["palette-open", "help", "コマンドパレット", "Ctrl/Cmd+Shift+P"], ["help-keys", "help", "キーボードショートカット"],
   ["tree-open", "go", "開く"], ["tab-next", "go", "次のタブ", "gt"], ["tab-prev", "go", "前のタブ", "gT"],
-  ["hints", "go", "画面の操作を文字で選ぶ", "Space f / f"],
+  ["hints", "go", "画面の操作を文字で選ぶ", "<Leader>f"],
 ];
 const MENU_LABELS: Record<WorkbenchMenu, LabelKey> = { file: "ファイル", edit: "編集", selection: "選択", view: "表示", go: "移動", help: "ヘルプ" };
 const PALETTE_LABELS: Record<string, LabelKey> = {

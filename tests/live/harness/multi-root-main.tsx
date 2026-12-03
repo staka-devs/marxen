@@ -77,7 +77,7 @@ const registry = new RegistryClient({
   /** Acknowledge restored fixture selection. */
   reportCursor: async (cursor: CursorUpdate) => cursor,
   /** Supply configuration without invoking a native process. */
-  fetchConfig: async () => ({ path: null, errors: [], copyKeys: {} }),
+  fetchConfig: async () => ({ path: null, errors: [], copyKeys: {}, appKeys: {} }),
 });
 const runtimeGateway = {
   /** Explicitly identify the simulated status. */

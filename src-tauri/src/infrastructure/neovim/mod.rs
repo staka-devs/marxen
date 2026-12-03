@@ -558,6 +558,27 @@ impl NeovimSession {
         Ok((config.keys, config.errors))
     }
 
+    /// Normal-mode mappings that run `:Marxen <command>`, as key notation (`<Space>f`) to command.
+    /// The GUI runs them outside the editor too, so vimrc decides app keys everywhere.
+    pub fn app_keys(&self) -> Result<BTreeMap<String, String>, RpcError> {
+        let value = self.exec_lua(
+            r#"
+                local out = vim.empty_dict()
+                for _, map in ipairs(vim.api.nvim_get_keymap('n')) do
+                    local rhs = map.rhs or ''
+                    local command = rhs:match('^<[Cc][Mm][Dd]>%s*Marxen%s+([%w%-]+)%s*<[Cc][Rr]>$')
+                        or rhs:match('^:%s*Marxen%s+([%w%-]+)%s*<[Cc][Rr]>$')
+                    if command then
+                        out[vim.fn.keytrans(map.lhsraw or vim.api.nvim_replace_termcodes(map.lhs, true, true, true))] = command
+                    end
+                end
+                return out
+            "#,
+        )?;
+        rmpv::ext::from_value(value)
+            .map_err(|error| RpcError::Invalid(format!("app keys: {error}")))
+    }
+
     /// Compare canonical Neovim termcodes, including case aliases such as
     /// `<c-f6>`. Called only when native input is ready for another command.
     pub fn same_key(&self, left: &str, right: &str) -> Result<bool, RpcError> {
