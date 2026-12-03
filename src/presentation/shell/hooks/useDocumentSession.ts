@@ -142,6 +142,8 @@ export interface DocumentSession {
   writeYankToClipboard: (copy: YankCopy, id: string) => Promise<void>;
   /** Ask before a menu copy, cut or paste larger than the confirmation size; false cancels it. */
   confirmEditorAction: (cursor: CursorUpdate, action: EditorAction) => Promise<boolean>;
+  /** True while GUI input for the document still waits for its native acknowledgement. */
+  hasPendingInput: (id: string) => boolean;
   /** Insert committed text after a pending native cursor transition. */
   applyNativeText: (id: string, text: string) => Promise<void>;
   /** Apply GUI edits serially with stale resync instead of retry. */
@@ -446,6 +448,9 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
     },
     [registry, echoCursor, refreshModeCursor, bumpSelectionGen, isSelectionGenCurrent],
   );
+
+  /** True while GUI input for the document still waits for its native acknowledgement. */
+  const hasPendingInput = useCallback((id: string) => Boolean(pendingGui.current[id]), []);
 
   /** Flush the newest deferred native snapshot after the last GUI input settles. */
   const finishGuiInput = useCallback((id: string) => {
@@ -815,6 +820,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
     refreshModeAfterSelection,
     handleSelection,
     jumpToOffset,
+    hasPendingInput,
     applyNativeText,
     applyEdits,
     writeYankToClipboard,

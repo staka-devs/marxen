@@ -1264,6 +1264,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
                   database={databaseViewer}
                   snapshot={active}
                   shouldUseNativeCursor={() => vim.isNativeInputPending(active.documentId)}
+                  hasPendingInput={() => session.hasPendingInput(active.documentId)}
                   onGuiEdits={(edits, beforeText, selection, key, nativeCursor) => vim.routeGuiEdits(active.documentId, edits, beforeText, selection, key, nativeCursor)}
                   onRejectedText={(text) => { if (vimMode === "command_line") void vim.routeVimKeys(active.documentId, text.replaceAll("<", "<lt>")); }}
                   onSelectionChange={(selection) => session.handleSelection(active.documentId, selection)}
@@ -1297,6 +1298,7 @@ export function WorkspaceShell(props: WorkspaceShellProps = {}) {
                   externalCursor={cursorEcho[active.documentId] ?? null}
                   snapshot={active}
                   shouldUseNativeCursor={() => vim.isNativeInputPending(active.documentId)}
+                  hasPendingInput={() => session.hasPendingInput(active.documentId)}
                   onGuiEdits={(edits, beforeText, selection, key, nativeCursor) => vim.routeGuiEdits(active.documentId, edits, beforeText, selection, key, nativeCursor)}
                   onRejectedText={(text) => { if (vimMode === "command_line") void vim.routeVimKeys(active.documentId, text.replaceAll("<", "<lt>")); }}
                   onSelectionChange={(selection) => session.handleSelection(active.documentId, selection)}

@@ -57,6 +57,8 @@ interface Props {
   snapshot?: DocumentSnapshot;
   /** Capture native cursor ownership at composition start, before its ACK returns. */
   shouldUseNativeCursor?: () => boolean;
+  /** True while typed text still waits for its native acknowledgement; older texts then never replace it. */
+  hasPendingInput?: () => boolean;
   editable?: boolean;
   ariaLabel: string;
   testId?: string;
@@ -143,7 +145,7 @@ export function singleEditFromDiff(before: string, after: string): TextEdit[] | 
 
 const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
 
-/** CodeMirror 6 editor with live preview, IME gating, and cursor echo. */ export function CodeMirrorEditor({ value, snapshot, shouldUseNativeCursor, editable = true, ariaLabel, testId, onGuiEdits, onRejectedText, onSelectionChange, initialSelection, externalCursor, livePreview = false, resolveImage, database, preferences = DEFAULT_EDITOR_PREFERENCES, vimMode = "insert", allowTextInput = true, focusRequest = 0, onEditorMenu, aiBaseline = null, gitBaseline = null, searchRanges = NO_RANGES }: Props) {
+/** CodeMirror 6 editor with live preview, IME gating, and cursor echo. */ export function CodeMirrorEditor({ value, snapshot, shouldUseNativeCursor, hasPendingInput, editable = true, ariaLabel, testId, onGuiEdits, onRejectedText, onSelectionChange, initialSelection, externalCursor, livePreview = false, resolveImage, database, preferences = DEFAULT_EDITOR_PREFERENCES, vimMode = "insert", allowTextInput = true, focusRequest = 0, onEditorMenu, aiBaseline = null, gitBaseline = null, searchRanges = NO_RANGES }: Props) {
   const { t, language } = useI18n();
   const languageRef = useRef(language);
   languageRef.current = language;
@@ -170,6 +172,8 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
   callbacks.current = { onGuiEdits, onRejectedText, onSelectionChange, shouldUseNativeCursor, onEditorMenu };
   const valueRef = useRef(value);
   valueRef.current = value;
+  const pendingInputRef = useRef(hasPendingInput);
+  pendingInputRef.current = hasPendingInput;
   const editableRefValue = useRef(editable);
   editableRefValue.current = editable;
 
@@ -405,6 +409,9 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
     const current = view.state.doc.toString();
     if (current === value) return;
     if (composing.current) return;
+    // An acknowledgement that predates later keystrokes would erase them and strand the cursor;
+    // the last pending edit's acknowledgement brings the full native text.
+    if (pendingInputRef.current?.()) return;
     syncing.current = true;
     try {
       const sel = view.state.selection.main;
