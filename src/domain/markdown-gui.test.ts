@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRange, insertImage, insertLink, insertTable, isListItemAt, tableAddColumn, tableAddRow, tableDeleteRow, toggleCheckbox } from "./markdown-gui";
+import { formatRange, insertImage, insertLink, insertTable, isListItemAt, listContinuation, tableAddColumn, tableAddRow, tableDeleteRow, toggleCheckbox } from "./markdown-gui";
 import { applyTextEdits } from "./coordinates/utf16";
 
 describe("markdown GUI range patches", () => {
@@ -56,5 +56,34 @@ describe("isListItemAt", () => {
     expect(isListItemAt(text, at("d"))).toBe(true);
     expect(isListItemAt(text, at("code"))).toBe(false);
     expect(isListItemAt(text, at("not"))).toBe(false);
+  });
+});
+
+describe("list continuation on Enter", () => {
+  /** Press Enter at the end of `text`, or at `at`, and return the result or null. */
+  const enter = (text: string, at = text.length) => {
+    const edit = listContinuation(text, at, at);
+    return edit && applyTextEdits(text, [edit]);
+  };
+
+  it("opens the next item with the same indent and marker", () => {
+    expect(enter("- 買い物")).toBe("- 買い物\n- ");
+    expect(enter("  * 入れ子")).toBe("  * 入れ子\n  * ");
+    expect(enter("9. 九")).toBe("9. 九\n10. ");
+    expect(enter("1) 一")).toBe("1) 一\n2) ");
+    expect(enter("- [x] 済み")).toBe("- [x] 済み\n- [ ] ");
+    expect(enter("> 引用")).toBe("> 引用\n> ");
+    expect(enter("- 前後", 3)).toBe("- 前\n- 後");
+  });
+
+  it("ends the list on an empty item and leaves other lines to Vim", () => {
+    expect(enter("- 一\n- ")).toBe("- 一\n");
+    expect(enter("- 一\n- [ ] ")).toBe("- 一\n");
+    expect(enter("> ")).toBe("");
+    expect(enter("本文")).toBeNull();
+    expect(enter("* * *")).toBeNull();
+    expect(enter("```\n- コード")).toBeNull();
+    expect(enter("- 一", 1)).toBeNull();
+    expect(listContinuation("- 一", 2, 3)).toBeNull();
   });
 });

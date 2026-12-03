@@ -34,7 +34,7 @@ import type {
 } from "../../contracts/contracts";
 import { isStaleError, READONLY_MESSAGE, StaleResync } from "../../domain/document-errors";
 import { applyTextEdits } from "../../domain/coordinates/utf16";
-import { adjacentTableCell, formatRange, hardBreakSpaces, isListItemAt, type FormatKind } from "../../domain/markdown-gui";
+import { adjacentTableCell, formatRange, hardBreakSpaces, isListItemAt, listContinuation, type FormatKind } from "../../domain/markdown-gui";
 import type { DocumentTransport, EditorAction } from "../ports";
 import { supportsEditorSelection } from "../../domain/editor-menu";
 
@@ -356,11 +356,11 @@ export class RegistryClient {
   }
 
   /** Execute Enter after prior GUI cursor reports; preserve mappings and non-Insert modes. */
-  routeEditorEnter(documentId: DocumentId, hardBreak: boolean, hasSelection: boolean, onCopy: (copy: YankCopy) => Promise<void>): Promise<VimInputResult> {
+  routeEditorEnter(documentId: DocumentId, hardBreak: boolean, hasSelection: boolean, onCopy: (copy: YankCopy) => Promise<void>, continueList = false): Promise<VimInputResult> {
     return this.enqueue(documentId, async () => {
       let revision = this.rev.get(documentId) ?? 0;
       try {
-        if (hardBreak && !hasSelection && !this.pendingPrefix.get(documentId)) {
+        if ((hardBreak || continueList) && !hasSelection && !this.pendingPrefix.get(documentId)) {
           const mode = await this.readMode(documentId);
           if (mode.revision !== revision) return this.resync(documentId);
           if (mode.mode === "insert" && !await this.transport.hasMapping(documentId, "i", "<CR>", this.location(documentId))) {
@@ -368,7 +368,9 @@ export class RegistryClient {
             if (cursor.revision !== revision) return this.resync(documentId);
             const source = this.source.get(documentId);
             if (source === undefined) return this.resync(documentId);
-            const spaces = hardBreakSpaces(source, cursor.anchor, cursor.head);
+            const item = continueList ? listContinuation(source, cursor.anchor, cursor.head) : null;
+            if (item) return { snapshot: await this.replaceGuiRange(documentId, revision, item.range, item.text, source), copy: null, copyReady: false };
+            const spaces = hardBreak ? hardBreakSpaces(source, cursor.anchor, cursor.head) : null;
             if (spaces) {
               const snapshot = await this.replaceGuiRange(documentId, revision, { start: cursor.head, end: cursor.head }, spaces, source);
               revision = snapshot.revision;

@@ -28,6 +28,8 @@ interface VimEditingArgs {
   navBasis: NavBasis;
   /** Persistent Markdown prose Enter preference; native mappings retain priority. */
   hardBreakOnEnter?: boolean;
+  /** Continue Markdown lists and quotes on Insert-mode Enter; native mappings retain priority. */
+  continueListOnEnter?: boolean;
   /** Surface a notice without importing shell state. */
   notify: (message: LocalizedText | null, kind?: import("../../workspace/Notifications").NoticeKind) => void;
   /** Document session owning docs, selections, cursors, and mutations. */
@@ -110,6 +112,8 @@ export function useVimEditing(args: VimEditingArgs): VimEditing {
   navRef.current = navBasis;
   const hardBreakRef = useRef(args.hardBreakOnEnter ?? false);
   hardBreakRef.current = args.hardBreakOnEnter ?? false;
+  const continueListRef = useRef(args.continueListOnEnter ?? false);
+  continueListRef.current = args.continueListOnEnter ?? false;
   // Insert-mode keyboard Ctrl+V is recorded here WITHOUT preventing default:
   // the follow-up paste event carries the bytes synchronously (OS image
   // pastes emit no readable text via readText, and readText can fail in a
@@ -291,8 +295,8 @@ export function useVimEditing(args: VimEditingArgs): VimEditing {
           } else { mergeSnapshot(result.snapshot); if (activeRef.current === id && isSelectionGenCurrent(id, gen)) setCopyReady(result.copyReady ? id : null); await refreshModeCursor(id, gen); }
           return;
         }
-        const result = keys === "<CR>" && hardBreakRef.current && isMarkdownPath(docsRef.current[id].path)
-          ? await registry.routeEditorEnter(id, true, range.start !== range.end, (copy: YankCopy) => writeYankToClipboard(copy, id))
+        const result = keys === "<CR>" && (hardBreakRef.current || continueListRef.current) && isMarkdownPath(docsRef.current[id].path)
+          ? await registry.routeEditorEnter(id, hardBreakRef.current, range.start !== range.end, (copy: YankCopy) => writeYankToClipboard(copy, id), continueListRef.current)
           : await registry.vimInputWithCopy(id, keys, (copy: YankCopy) => writeYankToClipboard(copy, id));
         mergeSnapshot(result.snapshot);
         if (activeRef.current === id && isSelectionGenCurrent(id, gen)) setCopyReady(result.copyReady ? id : null);
