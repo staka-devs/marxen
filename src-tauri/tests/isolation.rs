@@ -445,6 +445,94 @@ fn bom_crlf_outside_bytes_survive_scoped_approval() {
     );
 }
 
+/// Replace a UTF-16 range in the live buffer as the user would from the GUI.
+fn user_edit(workspace: &Workspace, snapshot: &DocumentSnapshot, start: u32, end: u32, text: &str) {
+    let actor = workspace.actor(&snapshot.document_id.0).unwrap();
+    let live = actor.snapshot();
+    actor
+        .apply_edits(marxen_lib::contracts::EditRequest {
+            document_id: live.document_id,
+            base_revision: live.revision,
+            source: marxen_lib::contracts::EditSource::Gui,
+            edits: vec![marxen_lib::contracts::TextEdit {
+                range: Utf16Range {
+                    start: Utf16Offset(start),
+                    end: Utf16Offset(end),
+                },
+                text: text.into(),
+            }],
+        })
+        .unwrap();
+}
+
+#[test]
+/// Merge an AI change with user edits made elsewhere meanwhile; refuse when they overlap.
+fn user_edits_outside_the_ai_scope_merge_on_approval() {
+    let (_root, _recovery, _staging, mut workspace, mut manager) = setup();
+    let doc = workspace.create("a.md", "head\nbody\ntail\n").unwrap();
+    let copy = stage_rewrite(
+        &workspace,
+        &mut manager,
+        &doc.snapshot,
+        (5, 10),
+        "AI body\n",
+    );
+    user_edit(&workspace, &doc.snapshot, 0, 4, "見出し");
+    user_edit(&workspace, &doc.snapshot, 9, 13, "tail more");
+    assert!(manager
+        .diff(&workspace, &copy)
+        .unwrap()
+        .iter()
+        .all(|diff| !diff.drifted));
+    assert!(manager.approve(&workspace, &copy).unwrap().outcomes[0].applied);
+    assert_eq!(
+        live_text(&workspace, &doc.snapshot),
+        "見出し\nAI body\ntail more\n"
+    );
+
+    // "AI body\n" now sits at [4, 12); the user rewrites a word inside it.
+    let snapshot = workspace
+        .actor(&doc.snapshot.document_id.0)
+        .unwrap()
+        .snapshot();
+    let copy = stage_rewrite(&workspace, &mut manager, &snapshot, (4, 12), "again\n");
+    user_edit(&workspace, &doc.snapshot, 7, 11, "BODY");
+    assert!(manager
+        .diff(&workspace, &copy)
+        .unwrap()
+        .iter()
+        .any(|diff| diff.drifted));
+    assert!(manager.approve(&workspace, &copy).is_err());
+    assert_eq!(
+        live_text(&workspace, &doc.snapshot),
+        "見出し\nAI BODY\ntail more\n"
+    );
+}
+
+/// Copy one range and stage `text` as the AI's rewrite of it.
+fn stage_rewrite(
+    workspace: &Workspace,
+    manager: &mut IsolationManager,
+    snapshot: &DocumentSnapshot,
+    range: (u32, u32),
+    text: &str,
+) -> IsolatedCopyId {
+    let copy = manager
+        .create_copy(workspace, &[ctx(snapshot, &[range])])
+        .unwrap();
+    let proposal = ProposalText {
+        text: text.into(),
+        base_contexts: vec![marxen_lib::contracts::ai::ContextRef {
+            document_id: snapshot.document_id.clone(),
+            revision: snapshot.revision,
+        }],
+    };
+    manager
+        .stage_proposal(workspace, &copy.copy_id, &proposal, PromptMode::Rewrite)
+        .unwrap();
+    copy.copy_id
+}
+
 #[test]
 /// Detect a native buffer change not yet acknowledged by the GUI before applying any proposal.
 fn hidden_vim_drift_refuses_preflight_without_mutation() {

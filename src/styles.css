@@ -251,7 +251,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
 .marxen-editor .marxen-live-heading-marker { color: var(--muted-foreground); font-weight: 400; }
 .marxen-editor .cm-line.marxen-live-frontmatter-line { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.87em; background: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--muted-foreground); }
 .marxen-editor .marxen-live-frontmatter-key { color: var(--primary); }
-.marxen-editor .cm-line.marxen-live-code-line { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.87em; background: var(--muted); }
+.marxen-editor .cm-line.marxen-live-code-line { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.87em; /* Translucent like the active line: the selection layer sits behind line content. */ background: color-mix(in srgb, var(--foreground) 9%, transparent); }
 article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-md > :first-child { margin-top: 0; }
 .marxen-live-body ul.contains-task-list { padding-left: 0; }
@@ -311,7 +311,7 @@ article.marxen-md { padding: 32px max(24px, calc((100% - 960px) / 2)) 80px; }
 .marxen-editor .marxen-live-strong { font-weight: 700; }
 .marxen-editor .marxen-live-emphasis { font-style: italic; }
 .marxen-editor .marxen-live-delete { text-decoration: line-through; }
-.marxen-editor .marxen-live-code { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.9em; background: var(--muted); border-radius: 3px; padding: 0 0.15em; }
+.marxen-editor .marxen-live-code { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.9em; background: color-mix(in srgb, var(--foreground) 9%, transparent); border-radius: 3px; padding: 0 0.15em; }
 .marxen-editor .marxen-live-link { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .marxen-editor .marxen-live-marker { color: var(--muted-foreground); }
 
