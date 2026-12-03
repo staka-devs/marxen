@@ -482,6 +482,11 @@ export function inspectRust(path, source) {
 const CLONE_TOKENS = 40;
 const KEYWORDS = new Set("as async await break case catch class const continue crate default do else enum export extends false fn for from function if impl import in instanceof interface let loop match mod move mut new null of pub return self Self static struct super switch this throw trait true try type typeof undefined use var void where while yield Some None Ok Err".split(" "));
 
+/** Whether the identifier at `index` names a key or field (`name:` or optional `name?:`), which a copy keeps. */
+function isKey(tokens, index) {
+  return tokens[index + 1]?.value === ":" || (tokens[index + 1]?.value === "?" && tokens[index + 2]?.value === ":");
+}
+
 /** Reduce code to its shape: local names become "$", while keywords, members, keys, type names and literals stay. */
 export function codeShape(path, source) {
   let raw;
@@ -507,7 +512,7 @@ export function codeShape(path, source) {
   }
   return raw.map((token, index) => ({
     line: token.line,
-    value: token.kind === "identifier" && !KEYWORDS.has(token.value) && !/^[A-Z]/.test(token.value) && raw[index - 1]?.value !== "." && raw[index + 1]?.value !== ":" ? "$" : token.value,
+    value: token.kind === "identifier" && !KEYWORDS.has(token.value) && !/^[A-Z]/.test(token.value) && raw[index - 1]?.value !== "." && !isKey(raw, index) ? "$" : token.value,
   }));
 }
 

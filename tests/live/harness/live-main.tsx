@@ -62,6 +62,9 @@ function schemaColumns(schema: string | null): Array<{ name: string; kind: strin
   return body.split(",").map((part) => part.trim().split(/\s+/)).filter((words) => words[0]).map(([name, kind = ""]) => ({ name, kind }));
 }
 
+/** Declared SQLite type the native store gives each column kind. */
+const DECLARED: Record<string, string> = { text: "TEXT", number: "NUMERIC", date: "DATE", checkbox: "BOOLEAN", select: "TEXT_SELECT", multiSelect: "TEXT_MULTI_SELECT", url: "TEXT_URL", email: "TEXT_EMAIL", phone: "TEXT_PHONE", relation: "TEXT_RELATION", status: "TEXT_STATUS", person: "TEXT_PERSON", files: "TEXT_FILES", createdTime: "TEXT_CREATED_TIME", editedTime: "TEXT_EDITED_TIME", createdBy: "TEXT_CREATED_BY", editedBy: "TEXT_EDITED_BY", uniqueId: "UNIQUE_ID" };
+
 /**
  * In-memory stand-in for the native SQLite store, so browser tests can drive
  * every database view. Tables are created from the block's schema on first read.
@@ -87,7 +90,8 @@ function memoryDatabase(): DatabaseViewer {
       if (edit.kind === "addRow") table.rows.push({ id: String(nextId++), path: null, cells: {} });
       if (edit.kind === "deleteRow") table.rows = table.rows.filter((row) => row.id !== edit.id);
       if (edit.kind === "setCell") table.rows.find((row) => row.id === edit.id)!.cells[edit.column] = edit.value;
-      if (edit.kind === "addColumn") table.columns.push({ name: edit.name, editable: true, kind: ({ text: "TEXT", number: "NUMERIC", date: "DATE", checkbox: "BOOLEAN", select: "TEXT_SELECT", multiSelect: "TEXT_MULTI_SELECT", url: "TEXT_URL", email: "TEXT_EMAIL", phone: "TEXT_PHONE" } as Record<string, string>)[edit.columnType] ?? "TEXT" });
+      if (edit.kind === "addColumn") table.columns.push({ name: edit.name, editable: true, kind: DECLARED[edit.columnType] ?? "TEXT" });
+      if (edit.kind === "changeColumnType") table.columns.find((column) => column.name === edit.column)!.kind = DECLARED[edit.columnType] ?? "TEXT";
       if (edit.kind === "renameColumn") {
         table.columns.find((column) => column.name === edit.column)!.name = edit.name;
         for (const row of table.rows) { row.cells[edit.name] = row.cells[edit.column]; delete row.cells[edit.column]; }

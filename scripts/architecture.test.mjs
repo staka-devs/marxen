@@ -250,6 +250,12 @@ test("code copied between files is found even when its local names change", () =
   assert.equal(duplicatePairs([{ path: "src/presentation/a.ts", source: COPY + COPY }]).length, 0);
 });
 
+test("optional fields with different names are not a copy", () => {
+  /** Interface of twelve optional fields named by `prefix`. */
+  const fields = (prefix) => `interface T {\n${Array.from({ length: 12 }, (_, index) => `  ${prefix}${index}?: string;`).join("\n")}\n}`;
+  assert.equal(duplicatePairs([{ path: "src/domain/a.ts", source: fields("a") }, { path: "src/domain/b.ts", source: fields("b") }]).length, 0);
+});
+
 test("the duplicate baseline only accepts listed pairs and must drop pairs that were shared", () => {
   withSourceFixture("", root => {
     mkdirSync(join(root, "scripts"), { recursive: true });

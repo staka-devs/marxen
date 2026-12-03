@@ -4,22 +4,44 @@
 
 import type { DatabaseColumn, DatabaseRow, DatabaseTable } from "../contracts/contracts";
 import type { DatabaseOptionUpdate, DatabaseOptions } from "./database-block";
+import { renamedFormula } from "./database-formula";
 
 /** How a column's values are edited and compared; the add-column menu lists them in this order. */
-export const COLUMN_KINDS = ["text", "number", "select", "multiSelect", "date", "checkbox", "url", "email", "phone"] as const;
+export const COLUMN_KINDS = ["text", "number", "select", "multiSelect", "status", "date", "checkbox", "url", "email", "phone", "person", "files", "relation", "formula", "rollup", "createdTime", "editedTime", "createdBy", "editedBy", "uniqueId"] as const;
 /** How a column's values are edited and compared. */
 export type ColumnKind = typeof COLUMN_KINDS[number];
+/** Kinds whose values are computed in the view rather than stored. */
+export const COMPUTED_KINDS: readonly ColumnKind[] = ["formula", "rollup"];
+/** Kinds the database fills in itself; people never type them. */
+export const STAMP_KINDS: readonly ColumnKind[] = ["createdTime", "editedTime", "createdBy", "editedBy", "uniqueId"];
+/** Kinds picked from a list of options; the multi ones hold several, comma-separated. */
+export const OPTION_KINDS: readonly ColumnKind[] = ["select", "status", "multiSelect", "person", "relation"];
+/** Kinds whose cells hold several comma-separated values. */
+export const MULTI_KINDS: readonly ColumnKind[] = ["multiSelect", "person", "relation", "files"];
 
 /** Colors given to select options, as Notion does: the same value always gets the same color. */
 export const OPTION_COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"] as const;
+/** One option color. */
+type OptionColor = typeof OPTION_COLORS[number];
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Kind from the declared SQLite type, or from the values when there is none (note folders). */
 export function columnKind(column: DatabaseColumn, rows: readonly DatabaseRow[]): ColumnKind {
   const declared = column.kind.toUpperCase();
+  if (declared === "FORMULA") return "formula";
+  if (declared === "ROLLUP") return "rollup";
+  if (/CREATED_TIME/.test(declared)) return "createdTime";
+  if (/EDITED_TIME/.test(declared)) return "editedTime";
+  if (/CREATED_BY/.test(declared)) return "createdBy";
+  if (/EDITED_BY/.test(declared)) return "editedBy";
+  if (/UNIQUE_ID/.test(declared)) return "uniqueId";
+  if (/RELATION/.test(declared)) return "relation";
+  if (/PERSON|PEOPLE/.test(declared)) return "person";
+  if (/FILES/.test(declared)) return "files";
   if (/MULTI_?SELECT|TAGS/.test(declared)) return "multiSelect";
-  if (/SELECT|STATUS/.test(declared)) return "select";
+  if (/STATUS/.test(declared)) return "status";
+  if (/SELECT/.test(declared)) return "select";
   if (/URL/.test(declared)) return "url";
   if (/EMAIL/.test(declared)) return "email";
   if (/PHONE/.test(declared)) return "phone";
@@ -44,8 +66,33 @@ export function columnOptions(table: DatabaseTable, column: string): string[] {
   return [...new Set(table.rows.flatMap((row) => splitValues(row.cells[column])))];
 }
 
-/** Stable color for an option: a hash of its text picks one of `OPTION_COLORS`. */
-export function optionColor(value: string): typeof OPTION_COLORS[number] {
+/**
+ * A select or multi-select cell with one option renamed to `to`, or removed
+ * when `to` is "". A multi-select keeps its other options and never repeats one.
+ */
+export function replacedOption(value: string | undefined, from: string, to: string, multi: boolean): string {
+  if (!multi) return value === from ? to : value ?? "";
+  return [...new Set(splitValues(value).map((option) => (option === from ? to : option)).filter(Boolean))].join(", ");
+}
+
+/** `key = value` pairs of a `calc:`, `template:` or `colors:` line, separated by `;`. */
+export function parsePairs(text: string | undefined): Array<[string, string]> {
+  return (text ?? "").split(";").flatMap((part) => {
+    const at = part.indexOf("=");
+    const key = part.slice(0, at).trim();
+    return at > 0 && key ? [[key, part.slice(at + 1).trim()] as [string, string]] : [];
+  });
+}
+
+/** Pairs written back as one line; null when there are none, which removes the line. */
+export function formatPairs(pairs: ReadonlyArray<[string, string]>): string | null {
+  return pairs.length ? pairs.map(([key, value]) => `${key} = ${value}`).join("; ") : null;
+}
+
+/** Color for an option: the `colors:` choice, else a hash of its text picks one of `OPTION_COLORS`. */
+export function optionColor(value: string, colors?: string): OptionColor {
+  const chosen = parsePairs(colors).find(([option]) => option === value)?.[1];
+  if (chosen && (OPTION_COLORS as readonly string[]).includes(chosen)) return chosen as OptionColor;
   let hash = 0;
   for (const char of value) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
   return OPTION_COLORS[hash % OPTION_COLORS.length];
@@ -71,12 +118,12 @@ function pickColumn(table: DatabaseTable, preferred: string | undefined, accept:
 
 const STATUS_NAME = /^(status|state|状態|ステータス|段階)$/i;
 
-/** Columns a board can group by: editable selects, then other editable text columns except the title (a status-like name always counts). */
+/** Columns a board can group by: editable statuses, selects and people, then other editable text columns except the title (a status-like name always counts). */
 export function groupColumns(table: DatabaseTable): string[] {
   const title = titleColumn(table);
   const editable = table.columns.filter((column) => column.editable && (column.name !== title || STATUS_NAME.test(column.name)));
   return [
-    ...editable.filter((column) => columnKind(column, table.rows) === "select"),
+    ...editable.filter((column) => ["status", "select", "person"].includes(columnKind(column, table.rows))),
     ...editable.filter((column) => columnKind(column, table.rows) === "text"),
   ].map((column) => column.name);
 }
@@ -101,34 +148,63 @@ function compareValues(a: string, b: string): number {
   return a.localeCompare(b, "ja");
 }
 
-/** A block filter `column op value`. */
-interface DatabaseFilter { column: string; op: string; value: string }
-/** A block sort `column [asc|desc]`. */
-interface DatabaseSort { column: string; descending: boolean }
+/**
+ * One condition of a block filter, `column op value`. Conditions of the same
+ * `group` must all match; a row is shown when any group matches.
+ */
+export interface DatabaseFilter { column: string; op: string; value: string; group: number }
+/** One key of a block sort `column [asc|desc]`. */
+export interface DatabaseSort { column: string; descending: boolean }
 
-/** Read a block filter; null when it is empty or unreadable. */
-export function parseFilter(filter: string | undefined): DatabaseFilter | null {
-  const match = /^\s*(.+?)\s*(!=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(filter ?? "");
-  return match ? { column: match[1], op: match[2], value: match[3] } : null;
+/** Read a block filter: groups separated by `||`, conditions in a group by `;`; unreadable ones are left out. */
+export function parseFilters(filter: string | undefined): DatabaseFilter[] {
+  return (filter ?? "").split("||").flatMap((part, group) => part.split(";").flatMap((condition) => {
+    const match = /^\s*(.+?)\s*(!=|!~|\^=|\$=|=|~|>=|<=|>|<)\s*(.*?)\s*$/.exec(condition);
+    return match ? [{ column: match[1], op: match[2], value: match[3], group }] : [];
+  })).map((condition, _index, all) => ({ ...condition, group: [...new Set(all.map((item) => item.group))].indexOf(condition.group) }));
 }
 
-/** Read a block sort; null when it is empty. */
-export function parseSort(sort: string | undefined): DatabaseSort | null {
-  const match = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(sort ?? "");
-  return match ? { column: match[1], descending: match[2]?.toLowerCase() === "desc" } : null;
+/** Conditions written back as one `filter:` line; null when there are none. */
+export function formatFilters(filters: readonly DatabaseFilter[]): string | null {
+  const groups = [...new Set(filters.map(({ group }) => group))].sort((a, b) => a - b);
+  const text = groups.map((group) => filters.filter((filter) => filter.group === group).map(({ column, op, value }) => `${column} ${op} ${value}`.trimEnd()).join("; "));
+  return text.length ? text.join(" || ") : null;
 }
 
-/** Test one row against `column op value`; an unreadable filter keeps every row. */
+/** Read a block sort: keys `column [asc|desc]` separated by `,`, the first deciding first. */
+export function parseSorts(sort: string | undefined): DatabaseSort[] {
+  return (sort ?? "").split(",").flatMap((part) => {
+    const match = /^\s*(.+?)(?:\s+(asc|desc))?\s*$/i.exec(part);
+    return match ? [{ column: match[1], descending: match[2]?.toLowerCase() === "desc" }] : [];
+  });
+}
+
+/** Sort keys written back as one `sort:` line; null when there are none. */
+export function formatSorts(sorts: readonly DatabaseSort[]): string | null {
+  return sorts.length ? sorts.map(({ column, descending }) => (descending ? `${column} desc` : column)).join(", ") : null;
+}
+
+/** Test one row against a filter: any group whose conditions all match; an unreadable filter keeps every row. */
 function matchesFilter(row: DatabaseRow, filter: string): boolean {
-  const parsed = parseFilter(filter);
-  if (!parsed) return true;
-  const { column, op, value: expected } = parsed;
+  const conditions = parseFilters(filter);
+  if (!conditions.length) return true;
+  const groups = new Set(conditions.map(({ group }) => group));
+  return [...groups].some((group) => conditions.filter((condition) => condition.group === group).every((condition) => matchesCondition(row, condition)));
+}
+
+/** Test one row against `column op value`. */
+function matchesCondition(row: DatabaseRow, { column, op, value: expected }: DatabaseFilter): boolean {
   const value = row.cells[column] ?? "";
   const order = compareValues(value, expected);
+  const lower = value.toLowerCase();
+  const wanted = expected.toLowerCase();
   switch (op) {
     case "=": return value === expected;
     case "!=": return value !== expected;
-    case "~": return value.toLowerCase().includes(expected.toLowerCase());
+    case "~": return lower.includes(wanted);
+    case "!~": return !lower.includes(wanted);
+    case "^=": return lower.startsWith(wanted);
+    case "$=": return lower.endsWith(wanted);
     case ">": return order > 0;
     case "<": return order < 0;
     case ">=": return order >= 0;
@@ -136,7 +212,7 @@ function matchesFilter(row: DatabaseRow, filter: string): boolean {
   }
 }
 
-/** Indexes of the rows to show: block filter, then free-text search, then `column [asc|desc]` sort. */
+/** Indexes of the rows to show: block filter, then free-text search, then the sort keys in order. */
 export function visibleRows(table: DatabaseTable, options: { filter?: string; search?: string; sort?: string }): number[] {
   const search = options.search?.trim().toLowerCase() ?? "";
   const indexes = table.rows
@@ -144,17 +220,17 @@ export function visibleRows(table: DatabaseTable, options: { filter?: string; se
     .filter(({ row }) => !options.filter || matchesFilter(row, options.filter))
     .filter(({ row }) => search === "" || Object.values(row.cells).concat(row.path ?? "").some((value) => value.toLowerCase().includes(search)))
     .map(({ index }) => index);
-  const sort = parseSort(options.sort);
-  if (!sort) return indexes;
-  const { column } = sort;
-  const sign = sort.descending ? -1 : 1;
+  const sorts = parseSorts(options.sort);
   // Empty values always sink to the end, whatever the direction.
-  return indexes.sort((a, b) => {
-    const x = table.rows[a].cells[column] ?? "";
-    const y = table.rows[b].cells[column] ?? "";
-    if (x === "" || y === "") return (x === "" ? 1 : 0) - (y === "" ? 1 : 0);
-    return sign * compareValues(x, y);
-  });
+  return sorts.length ? indexes.sort((a, b) => {
+    for (const { column, descending } of sorts) {
+      const x = table.rows[a].cells[column] ?? "";
+      const y = table.rows[b].cells[column] ?? "";
+      const order = x === "" || y === "" ? (x === "" ? 1 : 0) - (y === "" ? 1 : 0) : (descending ? -1 : 1) * compareValues(x, y);
+      if (order) return order;
+    }
+    return 0;
+  }) : indexes;
 }
 
 /** Group row indexes by one column's value, in first-seen order, with the empty value last. */
@@ -204,14 +280,106 @@ export function monthGrid(month: string): string[][] {
 /** Option changes that keep a renamed column's sort, filter, board, calendar and hidden roles. */
 export function renamedColumnOptions(options: DatabaseOptions, from: string, to: string): DatabaseOptionUpdate {
   const update: DatabaseOptionUpdate = {};
-  const sort = parseSort(options.sort);
-  if (sort?.column === from) update.sort = sort.descending ? `${to} desc` : to;
-  const filter = parseFilter(options.filter);
-  if (filter?.column === from) update.filter = `${to} ${filter.op} ${filter.value}`;
+  const sorts = parseSorts(options.sort);
+  if (sorts.some(({ column }) => column === from)) update.sort = formatSorts(sorts.map((sort) => (sort.column === from ? { ...sort, column: to } : sort)));
+  const filters = parseFilters(options.filter);
+  if (filters.some(({ column }) => column === from)) update.filter = formatFilters(filters.map((filter) => (filter.column === from ? { ...filter, column: to } : filter)));
   if (options.group === from) update.group = to;
+  const chart = /^\s*(.+?)(\s+[A-Za-z]+)?\s*$/.exec(options.chart ?? "");
+  if (chart?.[1] === from) update.chart = `${to}${chart[2] ?? ""}`;
   if (options.date === from) update.date = to;
+  if (options.end === from) update.end = to;
   if (options.hide?.includes(from)) update.hide = options.hide.map((name) => (name === from ? to : name)).join(", ");
+  for (const key of ["calc", "template", "format", "widths"] as const) {
+    const pairs = parsePairs(options[key]);
+    if (pairs.some(([column]) => column === from)) update[key] = formatPairs(pairs.map(([column, value]) => [column === from ? to : column, value]));
+  }
+  const formulas = options.formula?.map((line) => {
+    const at = line.indexOf("=");
+    const name = line.slice(0, at).trim();
+    return `${name === from ? to : name} = ${renamedFormula(line.slice(at + 1).trim(), from, to)}`;
+  });
+  if (formulas && formulas.join("\n") !== options.formula?.join("\n")) update.formula = formulas;
+  const relations = options.relation?.map((line) => line.replace(/^\s*(.+?)\s*->/, (whole, name: string) => (name === from ? `${to} ->` : whole)));
+  if (relations && relations.join("\n") !== options.relation?.join("\n")) update.relation = relations;
+  const rollups = options.rollup?.map((line) => line.replace(/^\s*(.+?)\s*=\s*(.+?)\./, (_whole, name: string, relation: string) => `${name === from ? to : name} = ${relation === from ? to : relation}.`));
+  if (rollups && rollups.join("\n") !== options.rollup?.join("\n")) update.rollup = rollups;
   return update;
+}
+
+/** Footer calculations offered for every column, as in Notion's "Calculate". */
+export const CALCULATIONS = ["count", "filled", "empty", "unique", "percentFilled", "percentEmpty", "sum", "average", "median", "min", "max", "range", "earliest", "latest", "dateRange", "checked", "unchecked", "percentChecked", "percentUnchecked"] as const;
+
+/** Result of one footer calculation over the shown rows. */
+export function calculate(table: DatabaseTable, rows: readonly number[], column: string, calculation: string): string {
+  return aggregate(rows.map((index) => table.rows[index].cells[column] ?? ""), calculation);
+}
+
+/** One footer or rollup calculation over cell texts; numeric ones skip non-numbers and give "" for none. */
+export function aggregate(values: readonly string[], calculation: string): string {
+  const filled = values.filter((value) => value.trim() !== "");
+  const numbers = filled.map(Number).filter(Number.isFinite);
+  const dates = filled.filter((value) => ISO_DATE.test(value)).sort();
+  const checked = values.filter(isChecked).length;
+  /** Text of a number, rounded to two places. */
+  const text = (value: number) => String(Math.round(value * 100) / 100);
+  /** Share of all values as a percentage. */
+  const percent = (count: number) => (values.length ? `${text((count / values.length) * 100)}%` : "");
+  switch (calculation) {
+    case "count": return String(values.length);
+    case "filled": return String(filled.length);
+    case "empty": return String(values.length - filled.length);
+    case "unique": return String(new Set(filled).size);
+    case "percentFilled": return percent(filled.length);
+    case "percentEmpty": return percent(values.length - filled.length);
+    case "checked": return String(checked);
+    case "unchecked": return String(values.length - checked);
+    case "percentChecked": return percent(checked);
+    case "percentUnchecked": return percent(values.length - checked);
+    case "earliest": return dates[0] ?? "";
+    case "latest": return dates.at(-1) ?? "";
+    case "dateRange": return dates.length ? `${dates[0]} → ${dates.at(-1)}` : "";
+    case "range": return numbers.length ? text(Math.max(...numbers) - Math.min(...numbers)) : "";
+    case "median": {
+      const sorted = [...numbers].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length ? text(sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2) : "";
+    }
+    case "sum": return numbers.length ? text(numbers.reduce((sum, value) => sum + value, 0)) : "";
+    case "average": return numbers.length ? text(numbers.reduce((sum, value) => sum + value, 0) / numbers.length) : "";
+    case "min": return numbers.length ? text(Math.min(...numbers)) : filled.length ? [...filled].sort((a, b) => a.localeCompare(b, "ja"))[0] : "";
+    case "max": return numbers.length ? text(Math.max(...numbers)) : filled.length ? [...filled].sort((a, b) => b.localeCompare(a, "ja"))[0] : "";
+    default: return "";
+  }
+}
+
+/** One row on the timeline: its day offset from the first shown day and how many days it spans. */
+interface TimelineBar { row: number; offset: number; span: number }
+
+/** Days shown on a timeline at most, so a stray far-off date cannot make it endless. */
+const MAX_TIMELINE_DAYS = 366;
+
+/**
+ * Lay rows out on a timeline from their start (`start` column) to their end
+ * (`end` column, or the start). Rows without a start date are left out; an end
+ * before the start counts as the start. The days run from the earliest start
+ * to the latest end, capped at `MAX_TIMELINE_DAYS`.
+ */
+export function timelineBars(table: DatabaseTable, rows: readonly number[], start: string, end?: string): { days: string[]; bars: TimelineBar[] } {
+  /** Days since the epoch of a `YYYY-MM-DD` value, or null. */
+  const dayNumber = (value: string | undefined) => (value && ISO_DATE.test(value) ? Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10))) / 86_400_000 : null);
+  const spans = rows.flatMap((row) => {
+    const from = dayNumber(table.rows[row].cells[start]);
+    if (from === null) return [];
+    const to = Math.max(from, (end ? dayNumber(table.rows[row].cells[end]) : null) ?? from);
+    return [{ row, from, to }];
+  });
+  if (spans.length === 0) return { days: [], bars: [] };
+  const first = Math.min(...spans.map(({ from }) => from));
+  const last = Math.min(Math.max(...spans.map(({ to }) => to)), first + MAX_TIMELINE_DAYS - 1);
+  const days = Array.from({ length: last - first + 1 }, (_, index) => new Date((first + index) * 86_400_000).toISOString().slice(0, 10));
+  const bars = spans.filter(({ from }) => from <= last).map(({ row, from, to }) => ({ row, offset: from - first, span: Math.min(to, last) - from + 1 }));
+  return { days, bars };
 }
 
 /** Note file name without folders or the Markdown extension. */

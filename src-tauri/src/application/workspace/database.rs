@@ -227,11 +227,11 @@ impl Workspace {
                     .atomic_write(&target, b"", None, Some(&self.root))?;
                 Ok(())
             }
-            DatabaseEdit::RenameColumn { .. } | DatabaseEdit::DeleteColumn { .. } => {
-                Err(WorkspaceError::Io {
-                    detail: "note folder properties cannot be renamed or deleted here".into(),
-                })
-            }
+            DatabaseEdit::RenameColumn { .. }
+            | DatabaseEdit::DeleteColumn { .. }
+            | DatabaseEdit::ChangeColumnType { .. } => Err(WorkspaceError::Io {
+                detail: "note folder properties cannot be renamed, deleted or retyped here".into(),
+            }),
             DatabaseEdit::DeleteRow { id } => {
                 let note = member(id)?;
                 // An open note keeps its buffer; deleting it underneath would lose edits.

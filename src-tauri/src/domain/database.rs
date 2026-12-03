@@ -130,6 +130,17 @@ pub fn sqlite_column_type(kind: &str) -> Result<&'static str, WorkspaceError> {
         "url" => Ok("TEXT_URL"),
         "email" => Ok("TEXT_EMAIL"),
         "phone" => Ok("TEXT_PHONE"),
+        "status" => Ok("TEXT_STATUS"),
+        "person" => Ok("TEXT_PERSON"),
+        "files" => Ok("TEXT_FILES"),
+        "relation" => Ok("TEXT_RELATION"),
+        // Filled in by the table store when a row is added or changed.
+        "createdTime" => Ok("TEXT_CREATED_TIME"),
+        "editedTime" => Ok("TEXT_EDITED_TIME"),
+        "createdBy" => Ok("TEXT_CREATED_BY"),
+        "editedBy" => Ok("TEXT_EDITED_BY"),
+        // No TEXT in the name: numeric affinity, so IDs sort as numbers.
+        "uniqueId" => Ok("UNIQUE_ID"),
         _ => Err(WorkspaceError::InvalidPath),
     }
 }

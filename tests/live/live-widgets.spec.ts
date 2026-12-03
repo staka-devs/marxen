@@ -100,6 +100,54 @@ test("select options are picked from a list, group the board and keep the editor
   expect(widths[0]).toBeLessThanOrEqual(widths[1]);
 });
 
+test("formula columns follow edits, the footer totals them and the timeline draws dated rows", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  await page.evaluate(() => window.__harness.setValue(["```database", 'formula: 倍 = prop("数") * 2', "date: 開始", "CREATE TABLE 作業 (名前 TEXT, 数 NUMERIC, 開始 DATE)", "```", "", "末尾"].join("\n")));
+  const database = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await database.locator(".marxen-database-add-row").click();
+  await page.keyboard.type("設計");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("21");
+  await page.keyboard.press("Tab");
+  await database.locator('[data-place="grid"][data-column="開始"]').fill("2026-12-01");
+  await expect(database.locator("tbody .marxen-database-readonly")).toHaveText("42");
+  await database.locator(".marxen-database-calc select").nth(3).selectOption("sum");
+  await expect(database.locator(".marxen-database-calc-value")).toHaveText("42");
+  await database.getByRole("tab", { name: "タイムライン" }).click();
+  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-timeline-bar')).toHaveText("設計");
+});
+
+test("grouped tables, yen totals, list formulas and the chart and form views work in a real browser", async ({ page }) => {
+  await page.goto("/tests/live/harness/live.html");
+  await page.evaluate(() => window.__harness.setValue(["```database", "group: 状態", "format: 価格 = yen", "calc: 価格 = sum", 'formula: 数 = prop("タグ").filter(current != "古").length()', "CREATE TABLE 品 (名前 TEXT, 価格 NUMERIC, 状態 TEXT_STATUS, タグ TEXT_MULTI_SELECT)", "```", "", "末尾"].join("\n")));
+  const database = page.locator('[data-marxen-kind="database"][data-hydrated="true"]');
+  await database.locator(".marxen-database-add-row").click();
+  await page.keyboard.type("机");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("1200");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.locator(".marxen-option-item", { hasText: "進行中" }).click();
+  await database.locator('[data-place="grid"][data-column="タグ"]').click();
+  for (const tag of ["新", "古"]) {
+    await page.keyboard.type(tag);
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await expect(database.locator(".marxen-database-group-heading").first()).toHaveText("進行中1");
+  await expect(database.locator(".marxen-database-calc-value")).toContainText("1,200");
+  await expect(database.locator("tbody .marxen-database-readonly")).toHaveText("1");
+  await database.getByRole("tab", { name: "グラフ" }).click();
+  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-chart-row').first()).toHaveText("進行中1");
+  await page.locator('[data-marxen-kind="database"][data-hydrated="true"]').getByRole("tab", { name: "フォーム" }).click();
+  const form = page.locator('[data-marxen-kind="database"][data-hydrated="true"] .marxen-database-form');
+  await form.getByLabel("名前").fill("椅子");
+  await form.getByRole("button", { name: "送信" }).click();
+  await expect.poll(() => harnessValue(page)).toContain("view: form");
+  await page.locator('[data-marxen-kind="database"][data-hydrated="true"]').getByRole("tab", { name: "表" }).click();
+  await expect(page.locator('[data-marxen-kind="database"][data-hydrated="true"] tbody [data-column="名前"]')).toHaveCount(2);
+});
+
 test("native focus keeps the caret even when the main thread stalls right after it", async ({ page }) => {
   await page.goto("/tests/live/harness/live.html");
   const content = page.locator(".cm-content");
