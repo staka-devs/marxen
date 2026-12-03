@@ -59,7 +59,7 @@ function fixture(metadataStore?: WorkspaceMetadataStore) {
     /** Acknowledge the exact persisted selection. */
     reportCursor: vi.fn(async (cursor: CursorUpdate) => cursor),
     /** Supply native config without modifying document text. */
-    fetchConfig: vi.fn(async () => ({ path: null, errors: [], copyKeys: {} })),
+    fetchConfig: vi.fn(async () => ({ path: null, errors: [], copyKeys: {}, appKeys: {} })),
   };
   const registry = new RegistryClient(transport);
   const runtimeGateway = {

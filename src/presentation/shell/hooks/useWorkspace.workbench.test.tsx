@@ -44,7 +44,7 @@ function fixture(confirmMarkdownExtension = false) {
     /** Supply the authoritative Unicode caret. */
     fetchCursor: vi.fn(async () => ({ documentId: "owned", revision: 17, anchor: 3, head: 3 })),
     /** Supply the configuration reader triggered by document activation. */
-    fetchConfig: vi.fn(async () => ({ path: null, errors: [], copyKeys: { markdown: "<F6>", text: "<F7>", rich: "<F8>", html: "<F9>" } })),
+    fetchConfig: vi.fn(async () => ({ path: null, errors: [], copyKeys: { markdown: "<F6>", text: "<F7>", rich: "<F8>", html: "<F9>" }, appKeys: {} })),
   };
   const registry = new RegistryClient(gateway);
   const notify = vi.fn();

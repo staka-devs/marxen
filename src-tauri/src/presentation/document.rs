@@ -821,6 +821,7 @@ mod desktop {
                     .chain(actor.copy_key_errors()?)
                     .collect(),
                 copy_keys: actor.copy_keys()?,
+                app_keys: actor.app_keys()?,
             })
         })
     }

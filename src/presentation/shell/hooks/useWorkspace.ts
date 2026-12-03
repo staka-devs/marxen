@@ -158,6 +158,8 @@ interface Workspace {
   currentConfig: string | null;
   /** Copy format key selectors from the native config. */
   copyKeys: Record<string, string>;
+  /** Normal-mode `:Marxen` mappings from the native config, run outside the editor too. */
+  appKeys: Readonly<Record<string, string>>;
   /** New-file dialog visibility. */
   newFileOpen: boolean;
   /** Replace the new-file dialog visibility. */

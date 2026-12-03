@@ -469,7 +469,11 @@ fn default_tab_and_hint_keys_fire_marxen_commands() {
     use std::sync::Arc;
     let home = tempfile::tempdir().unwrap();
     let config = home.path().join(".vimrc");
-    std::fs::write(&config, "nnoremap gT <Cmd>Marxen file-save<CR>\n").unwrap();
+    std::fs::write(
+        &config,
+        "nnoremap gT <Cmd>Marxen file-save<CR>\nnnoremap <Leader>e :Marxen view-explorer<CR>\n",
+    )
+    .unwrap();
     NativeBufferFactory::new(home.path().to_owned())
         .select_config(Some(&config))
         .unwrap();
@@ -500,6 +504,14 @@ fn default_tab_and_hint_keys_fire_marxen_commands() {
         );
     }
     assert_eq!(actor.snapshot().text, "first");
+    let keys = actor.app_keys().unwrap();
+    assert_eq!(keys.get("<Space>f").map(String::as_str), Some("hints"));
+    assert_eq!(keys.get("gt").map(String::as_str), Some("tab-next"));
+    assert_eq!(keys.get("gT").map(String::as_str), Some("file-save"));
+    assert_eq!(
+        keys.get("<Space>e").map(String::as_str),
+        Some("view-explorer")
+    );
 }
 
 #[test]

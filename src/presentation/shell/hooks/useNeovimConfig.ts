@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { LocalizedText } from "../../../contracts/localization";
 import { localizedFailure, renderLocalizedText } from "../../../domain/localization";
 import { isSupportedConfigName } from "../../../domain/workspace-content";
+import { DEFAULT_APP_KEYS } from "../../../domain/app-keys";
 import { StaleResync, workspaceErrorText } from "../../../domain/document-errors";
 import { useI18n } from "../../i18n/I18nProvider";
 import type { DocumentSession } from "./useDocumentSession";
@@ -32,6 +33,7 @@ export function useNeovimConfig({ session, notify, settingsOpen }: NeovimConfigA
   const [copyKeys, setCopyKeys] = useState<Record<string, string>>({
     markdown: "<F6>", text: "<F7>", rich: "<F8>", html: "<F9>",
   });
+  const [appKeys, setAppKeys] = useState<Readonly<Record<string, string>>>(DEFAULT_APP_KEYS);
 
   // -- config -----------------------------------------------------------------
 
@@ -54,6 +56,7 @@ export function useNeovimConfig({ session, notify, settingsOpen }: NeovimConfigA
       setConfigError(result.errors.length > 0 ? result.errors.join("\n") : null);
       setCurrentConfig(result.path);
       setCopyKeys(result.copyKeys ?? { markdown: "<F6>", text: "<F7>", rich: "<F8>", html: "<F9>" });
+      setAppKeys(result.appKeys ?? DEFAULT_APP_KEYS);
       const snapshot = await registry.fetchSnapshot(id);
       mergeSnapshot(snapshot);
       if (activeRef.current === id) await refreshModeCursor(id);
@@ -76,6 +79,7 @@ export function useNeovimConfig({ session, notify, settingsOpen }: NeovimConfigA
         if (config.path?.startsWith("user:")) setConfigPath(config.path.slice(5));
         setConfigError(config.errors.length > 0 ? config.errors.join("\n") : null);
         setCopyKeys(config.copyKeys ?? { markdown: "<F6>", text: "<F7>", rich: "<F8>", html: "<F9>" });
+        setAppKeys(config.appKeys ?? DEFAULT_APP_KEYS);
       })
       .catch(() => undefined);
   }, [settingsOpen, registry, activeId, docsRef]);
@@ -87,6 +91,7 @@ export function useNeovimConfig({ session, notify, settingsOpen }: NeovimConfigA
     applyingConfig,
     currentConfig,
     copyKeys,
+    appKeys,
     applyConfig,
   };
 }

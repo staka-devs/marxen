@@ -635,6 +635,9 @@ pub struct NvimConfig {
     /// notation (for example `<F6>`), so the shell can compare them with its
     /// serialized DOM key events without inventing a second mapping language.
     pub copy_keys: BTreeMap<String, String>,
+    /// Normal-mode keys mapped to `:Marxen <command>` in Neovim key notation
+    /// (for example `<Space>f` to `hints`); the GUI runs them outside the editor too.
+    pub app_keys: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

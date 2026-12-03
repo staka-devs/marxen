@@ -77,6 +77,10 @@ pub trait Buffer: Send {
     fn redo(&self) -> Result<(), BufferError>;
     /// Read validated post-yank copy-format key bindings.
     fn copy_keys(&self) -> Result<BTreeMap<String, String>, BufferError>;
+    /// Normal-mode keys that run `:Marxen` commands, as key notation to command; none by default.
+    fn app_keys(&self) -> Result<BTreeMap<String, String>, BufferError> {
+        Ok(BTreeMap::new())
+    }
     /// Read the session quickfix list for the GUI search tab.
     fn read_quickfix(&self) -> Result<crate::contracts::QuickfixList, BufferError>;
     /// Read the current `/` position; `None` without an active search.
