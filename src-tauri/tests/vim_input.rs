@@ -64,6 +64,29 @@ fn separate_key_events_complete_pending_vim_commands() {
 }
 
 #[test]
+/// Report an Insert-mode mapping prefix as waiting until `timeoutlen` inserts it literally.
+fn insert_mapping_prefix_reports_waiting_until_timeout() {
+    let actor =
+        marxen_lib::open_document(DocumentId("prefix-wait".into()), "ab".into(), None).unwrap();
+    actor
+        .nvim_command("set timeoutlen=200 | inoremap <Space>a <Esc>")
+        .unwrap();
+    key(&actor, "A");
+    assert_eq!(actor.current_mode().unwrap().waiting, Some(false));
+    key(&actor, " ");
+    assert_eq!(actor.current_mode().unwrap().waiting, Some(true));
+    let started = Instant::now();
+    while actor.current_mode().unwrap().waiting == Some(true) {
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "prefix never timed out"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(actor.sync_from_nvim().unwrap().text, "ab ");
+}
+
+#[test]
 /// Keep native input responsive while a mapping, macro or interactive prompt awaits more keys.
 fn partial_macros_mappings_and_prompts_leave_input_available() {
     let actor = marxen_lib::open_document(

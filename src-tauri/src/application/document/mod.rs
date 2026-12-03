@@ -449,7 +449,7 @@ impl DocumentActor {
             .state
             .lock()
             .map_err(|_| ActorError::Nvim("document lock poisoned".into()))?;
-        let mode: VimMode = state.nvim.mode()?;
+        let (mode, waiting) = state.nvim.mode_state()?;
         Self::service_notifications(&mut state)?;
         let quickfix = if state.quickfix_pending {
             state.quickfix_pending = false;
@@ -473,6 +473,7 @@ impl DocumentActor {
             search_count,
             message: state.ui.message.clone(),
             commands: Some(std::mem::take(&mut state.commands)),
+            waiting: Some(waiting),
         })
     }
 

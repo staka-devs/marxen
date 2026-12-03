@@ -435,7 +435,7 @@ export class RegistryClient {
     range: { start: number; end: number },
     onCopy?: (copy: YankCopy) => Promise<void>,
     beforeText?: string,
-  ): Promise<{ action: "vim"; snapshot: DocumentSnapshot; copyReady?: boolean } | { action: "gui"; snapshot: DocumentSnapshot }> {
+  ): Promise<{ action: "vim"; snapshot: DocumentSnapshot; copyReady?: boolean; waiting?: boolean } | { action: "gui"; snapshot: DocumentSnapshot }> {
     return this.enqueue(documentId, async () => {
       const pending = this.pendingPrefix.get(documentId) ?? "";
       if (beforeText !== undefined && this.source.get(documentId) !== beforeText && pending === "") await this.resync(documentId);
@@ -468,7 +468,8 @@ export class RegistryClient {
           // Its next key must also stay native, including an unmatched key
           // that releases the prefix as literal text; no GUI range is used.
           this.pendingPrefix.set(documentId, mapped ? (pending + key).slice(-16) : "");
-          return { action: "vim" as const, snapshot: this.bump(await this.transport.input(this.request(documentId, revision), key)) };
+          const snapshot = this.bump(await this.transport.input(this.request(documentId, revision), key));
+          return { action: "vim" as const, snapshot, waiting: mapped && (await this.readMode(documentId)).waiting === true };
         }
         this.pendingPrefix.set(documentId, "");
         return {

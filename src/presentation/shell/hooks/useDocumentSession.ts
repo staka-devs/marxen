@@ -235,7 +235,11 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
   const docsRef = useRef(docs);
   docsRef.current = docs;
   const pendingGui = useRef<Record<string, number>>({});
+  // Set while Neovim holds typed keys that may still become a mapping (`<Space>` of `<Space>a`).
+  const prefixHold = useRef<Record<string, object>>({});
   const deferredSnapshots = useRef<Record<string, DocumentSnapshot>>({});
+  /** True while the editor's typed text is newer than Neovim's acknowledged buffer. */
+  const isHeld = (id: string) => Boolean(pendingGui.current[id]) || id in prefixHold.current;
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
   // Dedicated cursor sequence: every echo gets a fresh token so navigation
@@ -306,7 +310,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
   const mergeSnapshot = useCallback(
     (snapshot: DocumentSnapshot) => {
       if (registry) registry.noteSnapshot(snapshot);
-      if ((pendingGui.current[snapshot.documentId] ?? 0) > 0) {
+      if (isHeld(snapshot.documentId)) {
         const prior = deferredSnapshots.current[snapshot.documentId];
         if (!prior || snapshot.revision >= prior.revision) deferredSnapshots.current[snapshot.documentId] = snapshot;
         return;
@@ -450,17 +454,45 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
   );
 
   /** True while GUI input for the document still waits for its native acknowledgement. */
-  const hasPendingInput = useCallback((id: string) => Boolean(pendingGui.current[id]), []);
+  const hasPendingInput = useCallback((id: string) => isHeld(id), []);
+
+  /** Apply the newest deferred native snapshot once no GUI input or mapping prefix is outstanding. */
+  const flushDeferred = useCallback((id: string) => {
+    if (isHeld(id)) return;
+    const snapshot = deferredSnapshots.current[id];
+    delete deferredSnapshots.current[id];
+    if (snapshot) mergeSnapshot(snapshot);
+  }, [mergeSnapshot]);
 
   /** Flush the newest deferred native snapshot after the last GUI input settles. */
   const finishGuiInput = useCallback((id: string) => {
     pendingGui.current[id] -= 1;
-    if (pendingGui.current[id] === 0) {
-      const snapshot = deferredSnapshots.current[id];
-      delete deferredSnapshots.current[id];
-      if (snapshot) mergeSnapshot(snapshot);
-    }
-  }, [mergeSnapshot]);
+    flushDeferred(id);
+  }, [flushDeferred]);
+
+  /**
+   * Keep typed mapping-prefix keys on screen while Neovim waits for the rest,
+   * as Vim itself does; after `timeoutlen` Neovim inserts them and the view resyncs.
+   */
+  const holdMappingPrefix = useCallback((id: string) => {
+    const token = {};
+    prefixHold.current[id] = token;
+    /** Re-check Neovim until it stops waiting, then show its buffer. */
+    const check = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (prefixHold.current[id] !== token || !registry) return;
+      try {
+        const mode = await registry.fetchMode(id);
+        for (const command of mode.commands ?? []) vimCommand.current?.(command);
+        if (mode.waiting) return void check();
+      } catch { /* Release below: a stuck hold would freeze the view. */ }
+      if (prefixHold.current[id] !== token) return;
+      delete prefixHold.current[id];
+      try { mergeSnapshot(await registry.fetchSnapshot(id)); } catch { flushDeferred(id); }
+      await refreshModeCursor(id);
+    };
+    void check();
+  }, [registry, mergeSnapshot, flushDeferred, refreshModeCursor]);
 
   /** Reconcile rejected GUI input while preserving its actual validation error. */
   const recoverGuiInput = useCallback(async (id: string, cause: unknown, gen: number) => {
@@ -532,8 +564,12 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
         const request = { ...(current.location ? { location: current.location } : {}), documentId: id, baseRevision: current.revision };
         if (key !== undefined && beforeText !== undefined && edits.length === 1 && edits[0].text === key) {
           const decision = await registry.routeCharKey(id, key, edits[0].range, (copy) => writeYankToClipboard(copy, id), beforeText);
+          const waiting = decision.action === "vim" && decision.waiting === true;
+          if (waiting) holdMappingPrefix(id);
+          else delete prefixHold.current[id];
           mergeSnapshot(decision.snapshot);
-          if (decision.action === "vim") await refreshModeCursor(id, gen);
+          // Neovim's cursor still sits before the held keys; echoing it would pull the caret back.
+          if (decision.action === "vim" && !waiting) await refreshModeCursor(id, gen);
         } else {
           const snapshot = beforeText === undefined
             ? await registry.applyEdits(request, edits)
@@ -548,7 +584,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
         }
       }
     },
-    [registry, mergeSnapshot, sayStale, bumpSelectionGen, writeYankToClipboard, refreshModeCursor, finishGuiInput, recoverGuiInput],
+    [registry, mergeSnapshot, sayStale, bumpSelectionGen, writeYankToClipboard, refreshModeCursor, finishGuiInput, recoverGuiInput, holdMappingPrefix],
   );
 
   /** Undo through the native stack for the active document. */

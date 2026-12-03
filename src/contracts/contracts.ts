@@ -67,7 +67,11 @@ message?: string,
 /**
  * Application commands requested by the user's Vim mappings.
  */
-commands?: Array<string>, };
+commands?: Array<string>,
+/**
+ * Neovim holds typed keys that may still become a mapping (`timeoutlen`).
+ */
+waiting?: boolean, };
 export type DocumentEvent = { "type": "snapshot", "payload": DocumentSnapshot } | { "type": "saved", "payload": SaveResult } | { "type": "cursor", "payload": CursorUpdate } | { "type": "mode", "payload": ModeUpdate };
 export type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 export type RuntimeStatus = { contractVersion: number, connection: ConnectionState, detail: string, };
