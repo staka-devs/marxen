@@ -19,7 +19,7 @@ const people: DatabaseTable = {
 describe("computed columns", () => {
   it("marks relations and adds rollups, then formulas that may use them", () => {
     const { table, errors } = computedTable(tasks, {
-      view: "table",
+
       relation: ["担当 -> people", "親 -> tasks"],
       rollup: ["時間計 = 担当.時間 sum", "人数 = 担当.名前 count", "名簿 = 担当.名前 show"],
       formula: ['倍 = prop("数") * 2', '表示 = prop("名前") + "(" + prop("時間計") + "h)"', "壊れ = 1 +"],
@@ -37,7 +37,7 @@ describe("computed columns", () => {
   });
 
   it("fails a rollup without its relation and a column that hides a stored one", () => {
-    const { table, errors } = computedTable(tasks, { view: "table", rollup: ["x = 無い.時間 sum"], formula: ["名前 = 1"] }, new Map(), new Date());
+    const { table, errors } = computedTable(tasks, { rollup: ["x = 無い.時間 sum"], formula: ["名前 = 1"] }, new Map(), new Date());
     expect(table.rows[0].cells.x).toBe(COMPUTED_ERROR);
     expect(errors.get("名前")).toBe("a column with this name already exists");
     expect(table.rows[0].cells.名前).toBe("設計");
@@ -52,7 +52,7 @@ describe("computed columns", () => {
   });
 
   it("reads list properties as lists in formulas", () => {
-    const { table } = computedTable(tasks, { view: "table", relation: ["担当 -> people"], formula: ['人数 = prop("担当").length()', "番号 = id()"] }, new Map([["people", people]]), new Date());
+    const { table } = computedTable(tasks, { relation: ["担当 -> people"], formula: ['人数 = prop("担当").length()', "番号 = id()"] }, new Map([["people", people]]), new Date());
     expect(table.rows.map((row) => [row.cells.人数, row.cells.番号])).toEqual([["2", "1"], ["1", "2"]]);
   });
 

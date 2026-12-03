@@ -14,7 +14,7 @@
 
 import type { DatabaseEdit, DatabaseSource, DatabaseTable } from "../../contracts/contracts";
 import type { LabelKey, Translator } from "../../contracts/localization";
-import { DATABASE_VIEWS, parseDatabaseBlock, type DatabaseOptionUpdate, type DatabaseOptions, type DatabaseViewKind } from "../../domain/database-block";
+import { DATABASE_VIEWS, VIEW_KEYS, optionsForView, parseDatabaseBlock, type DatabaseOptionUpdate, type DatabaseOptions, type DatabaseViewConfig, type DatabaseViewKind, type ViewKey } from "../../domain/database-block";
 import { COMPUTED_ERROR, ROLLUPS, backLinks, computedTable, parseFormulaLine, parseRelationLine, relationSource, rowTitle } from "../../domain/database-columns";
 import { csvRecords, toCsv } from "../../domain/database-csv";
 import { compileFormula } from "../../domain/database-formula";
@@ -101,8 +101,11 @@ interface View {
   viewer: DatabaseViewer;
   t: Translator;
   signal?: AbortSignal;
+  /** Block options with the shown view's own settings in place. */
   options: DatabaseOptions;
-  /** Shown view; starts at the block's `view:` and follows the tabs. */
+  /** Index of the shown view in `options.views`. */
+  active: number;
+  /** Layout of the shown view. */
   kind: DatabaseViewKind;
   search: string;
   /** Calendar month `YYYY-MM`, set on first calendar draw. */
@@ -123,15 +126,101 @@ interface View {
   save?: (update: DatabaseOptionUpdate) => void;
 }
 
-/** Remember a view setting locally and in the block when the block can be written. */
-function setOptions(view: View, update: DatabaseOptionUpdate): void {
-  for (const [key, value] of Object.entries(update) as Array<[keyof DatabaseOptionUpdate, string | string[] | null]>) {
-    if (key === "view") view.kind = (value as DatabaseViewKind | null) ?? "table";
-    else if (key === "hide") view.options.hide = value ? splitValues(value as string) : undefined;
-    else if (key === "formula" || key === "relation" || key === "rollup") view.options[key] = Array.isArray(value) && value.length ? value : undefined;
-    else view.options[key] = (value as string | null) || undefined;
+/** A block-wide setting, one of the shown view's own settings, or every view; null removes it. */
+type SettingUpdate = DatabaseOptionUpdate & Partial<Record<ViewKey, string | null>>;
+
+/**
+ * Shown view per source, kept for this session only like Notion's last-opened
+ * view: saving a setting rewrites the block, which draws the database again.
+ */
+const shownViews = new Map<string, number>();
+
+/** Key of a database source for `shownViews`. */
+function sourceKey(source: DatabaseSource): string {
+  return source.kind === "sqlite" ? `sqlite:${source.path}#${source.table}` : `folder:${source.path}`;
+}
+
+/** Show the view at `index` without writing the block. */
+function activate(view: View, index: number): void {
+  view.active = Math.min(Math.max(index, 0), view.options.views.length - 1);
+  view.options = optionsForView(view.options, view.active);
+  view.kind = view.options.view;
+  shownViews.set(sourceKey(view.source), view.active);
+}
+
+/** Replace the views, show the one at `index`, and write them into the block. */
+function setViews(view: View, views: DatabaseViewConfig[], index: number): void {
+  view.options = { ...view.options, views };
+  activate(view, index);
+  view.save?.({ views });
+}
+
+/** Remember a setting locally and in the block when the block can be written. */
+function setOptions(view: View, update: SettingUpdate): void {
+  const { views, ...rest } = update;
+  if (views) setViews(view, views, view.active);
+  const own = { ...view.options.views[view.active].settings };
+  const blockWide: DatabaseOptionUpdate = {};
+  let viewChanged = false;
+  for (const [key, value] of Object.entries(rest) as Array<[Exclude<keyof SettingUpdate, "views">, string | string[] | null]>) {
+    if ((VIEW_KEYS as readonly string[]).includes(key)) {
+      if (value) own[key as ViewKey] = value as string;
+      else delete own[key as ViewKey];
+      viewChanged = true;
+      continue;
+    }
+    if (key === "formula" || key === "relation" || key === "rollup") view.options[key] = Array.isArray(value) && value.length ? value : undefined;
+    else view.options[key as "calc"] = (value as string | null) || undefined;
+    Object.assign(blockWide, { [key]: value });
   }
-  view.save?.(update);
+  if (viewChanged) setViews(view, view.options.views.map((config, index) => (index === view.active ? { ...config, settings: own } : config)), view.active);
+  if (Object.keys(blockWide).length) view.save?.(blockWide);
+}
+
+/** Tab name of a view: its own name, or its layout's. */
+function viewName(view: View, config: DatabaseViewConfig): string {
+  return config.name || view.t(VIEW_LABELS[config.kind]);
+}
+
+/** Layout choices for a new view, Notion's "+": each adds a view named after its layout. */
+function addViewMenu(view: View): void {
+  const panel = openPanel(view, "add-view");
+  if (!panel) return;
+  panel.setAttribute("aria-label", view.t("ビューを追加"));
+  for (const kind of DATABASE_VIEWS) {
+    panel.append(button("marxen-database-button", view.t(VIEW_LABELS[kind]), () => {
+      setViews(view, [...view.options.views, { name: view.t(VIEW_LABELS[kind]), kind, settings: {} }], view.options.views.length);
+      draw(view);
+    }));
+  }
+}
+
+/** The shown view's menu: rename, change its layout, duplicate or delete it. */
+function viewMenu(view: View): void {
+  const { t } = view;
+  const panel = openPanel(view, "view");
+  if (!panel) return;
+  const config = view.options.views[view.active];
+  /** Replace the shown view and draw it. */
+  const update = (next: DatabaseViewConfig) => {
+    setViews(view, view.options.views.map((item, index) => (index === view.active ? next : item)), view.active);
+    draw(view);
+  };
+  const name = field(t("ビューの名前"), viewName(view, config));
+  name.addEventListener("keydown", (event) => { if (event.key === "Enter") update({ ...config, name: name.value.trim() }); });
+  const layout = select(t("レイアウト"), DATABASE_VIEWS.map((kind): [string, string] => [kind, t(VIEW_LABELS[kind])]), config.kind, (value) => update({ ...config, kind: value as DatabaseViewKind }));
+  const duplicate = button("marxen-database-button", t("ビューを複製"), () => {
+    const copy = { ...config, name: t("{{value0}}のコピー", { value0: viewName(view, config) }), settings: { ...config.settings } };
+    setViews(view, [...view.options.views.slice(0, view.active + 1), copy, ...view.options.views.slice(view.active + 1)], view.active + 1);
+    draw(view);
+  });
+  const remove = button("marxen-database-button marxen-database-danger", t("ビューを削除"), () => {
+    setViews(view, view.options.views.filter((_, index) => index !== view.active), view.active - 1);
+    draw(view);
+  });
+  remove.disabled = view.options.views.length < 2;
+  panel.append(name, button("marxen-database-button", t("名前を変更"), () => update({ ...config, name: name.value.trim() })), layout, duplicate, remove);
+  name.focus();
 }
 
 /** Selector for the editor of one cell in the grid or in the row panel. */
@@ -918,15 +1007,22 @@ function draw(view: View, stored?: DatabaseTable): void {
   container.replaceChildren();
   const tabs = node("div", "marxen-database-tabs");
   tabs.setAttribute("role", "tablist");
-  for (const kind of DATABASE_VIEWS) {
-    const tab = button("marxen-database-tab", t(VIEW_LABELS[kind]), () => {
-      setOptions(view, { view: kind });
+  view.options.views.forEach((config, index) => {
+    // Like Notion, the shown tab opens its own menu.
+    const tab = button("marxen-database-tab", viewName(view, config), () => {
+      if (index === view.active) return viewMenu(view);
+      activate(view, index);
       draw(view);
     });
     tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-selected", String(kind === view.kind));
+    tab.setAttribute("aria-selected", String(index === view.active));
+    if (index === view.active) tab.title = t("ビューを編集");
     tabs.append(tab);
-  }
+  });
+  const add = button("marxen-database-tab marxen-database-add-view", "+", () => addViewMenu(view));
+  add.setAttribute("aria-label", t("ビューを追加"));
+  add.title = t("ビューを追加");
+  tabs.append(add);
   const toolbar = node("div", "marxen-database-toolbar");
   const search = node("input", "marxen-database-input marxen-database-search");
   search.type = "search";
@@ -1497,7 +1593,8 @@ export async function hydrateDatabases(root: HTMLElement, viewer: DatabaseViewer
     }
     const title = block.querySelector(".marxen-special-title");
     if (title) title.textContent = parsed.source.kind === "sqlite" ? parsed.source.table : /^[./]*$/.test(parsed.source.path) ? t("ノート") : noteTitle(parsed.source.path.replace(/\/+$/, ""));
-    const view: View = { container, source: parsed.source, viewer, t, signal, options: parsed.options, kind: parsed.options.view, search: "", save, related: new Map(), errors: new Map(), selected: new Set() };
+    const view: View = { container, source: parsed.source, viewer, t, signal, options: parsed.options, active: 0, kind: parsed.options.view, search: "", save, related: new Map(), errors: new Map(), selected: new Set() };
+    activate(view, shownViews.get(sourceKey(parsed.source)) ?? 0);
     container.replaceChildren(node("p", "marxen-database-note-text", t("読み込んでいます…")));
     try {
       const [table] = await Promise.all([viewer.query(parsed.source), loadRelated(view)]);

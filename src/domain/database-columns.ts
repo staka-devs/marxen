@@ -99,7 +99,7 @@ function rollupValue(values: readonly string[], calculation: string): string {
  * rollups and earlier formulas. `related` holds each relation target's rows.
  * `errors` has the first failure of each computed column.
  */
-export function computedTable(table: DatabaseTable, options: DatabaseOptions, related: ReadonlyMap<string, DatabaseTable>, now: Date): { table: DatabaseTable; errors: Map<string, string> } {
+export function computedTable(table: DatabaseTable, options: Pick<DatabaseOptions, "relation" | "rollup" | "formula">, related: ReadonlyMap<string, DatabaseTable>, now: Date): { table: DatabaseTable; errors: Map<string, string> } {
   const errors = new Map<string, string>();
   const relations = (options.relation ?? []).map(parseRelationLine).filter((item): item is RelationColumn => item !== null);
   const columns: DatabaseColumn[] = table.columns.map((column) => (relations.some((relation) => relation.column === column.name) ? { ...column, kind: "TEXT_RELATION" } : column));
