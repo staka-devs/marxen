@@ -47,6 +47,22 @@ describe("native snapshot newline coordinates", () => {
     expect(view.state.doc.toString()).toBe(source);
     expect(view.state.selection.main.head).toBe(source.length);
   });
+
+  it("keeps later keystrokes when an older acknowledgement arrives while input is pending", () => {
+    let pending = false;
+    const rendered = render(<CodeMirrorEditor value="ab" ariaLabel="editor" hasPendingInput={() => pending} initialSelection={{ anchor: 2, head: 2 }} />);
+    const view = EditorView.findFromDOM(rendered.container.querySelector<HTMLElement>(".cm-content")!)!;
+    act(() => view.dispatch({ changes: { from: 2, insert: " " }, selection: { anchor: 3 } }));
+    act(() => view.dispatch({ changes: { from: 3, insert: "c" }, selection: { anchor: 4 } }));
+    pending = true;
+    rendered.rerender(<CodeMirrorEditor value="ab " ariaLabel="editor" hasPendingInput={() => pending} />);
+    expect(view.state.doc.toString()).toBe("ab c");
+    expect(view.state.selection.main.head).toBe(4);
+    pending = false;
+    rendered.rerender(<CodeMirrorEditor value="ab c" ariaLabel="editor" hasPendingInput={() => pending} />);
+    expect(view.state.doc.toString()).toBe("ab c");
+    expect(view.state.selection.main.head).toBe(4);
+  });
 });
 
 it("handles right click and keyboard menu gestures only in an explicitly wired editor", () => {
