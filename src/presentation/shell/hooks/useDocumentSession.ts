@@ -11,7 +11,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorSelection, ExternalCursor } from "../../editor/CodeMirrorEditor";
-import type { CursorUpdate, DocumentSnapshot, TextEdit, YankCopy, RootScope, WorkspaceInfo, VimCommandLine, VimCompletion, QuickfixList, ExReport, SearchCount } from "../../../contracts/contracts";
+import type { CursorUpdate, DocumentSnapshot, OpenDocument, TextEdit, YankCopy, RootScope, WorkspaceInfo, VimCommandLine, VimCompletion, QuickfixList, ExReport, SearchCount } from "../../../contracts/contracts";
 import { sameRoot } from "../../../domain/document-location";
 import { imageTabId, parseImageTabId } from "../../../domain/workspace-roots";
 import { SAMPLE_WORKSPACE } from "../../../domain/workspace-content";
@@ -164,6 +164,8 @@ export interface DocumentSession {
   resolveCloseDecision: (action: "save" | "discard" | "cancel") => Promise<void>;
   /** Open a file by path through the registry with cursor refresh. */
   openFile: (path: string, scope?: RootScope) => Promise<void>;
+  /** Register a document the native side opened and give it a tab, focusing it unless `focus` is false. */
+  showOpened: (open: OpenDocument, focus?: boolean) => OpenDoc;
   /** Register the available native incarnations before accepting asynchronous opens. */
   configureRoots: (roots: WorkspaceInfo[]) => void;
   /** Resolve the captured owner of an image tab. */
@@ -763,6 +765,16 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
     [closeDecision, registry, workspaceGateway, notify],
   );
 
+  /** Register a document the native side opened and give it a tab, focusing it unless `focus` is false. */
+  const showOpened = useCallback((open: OpenDocument, focus = true) => {
+    if (registry) registry.noteSnapshot(open.snapshot);
+    const doc = docFromOpen(open);
+    setDocs((prev) => ({ ...prev, [doc.documentId]: doc }));
+    setTabs((prev) => (prev.includes(doc.documentId) ? prev : [...prev, doc.documentId]));
+    if (focus) setActiveId(doc.documentId);
+    return doc;
+  }, [registry]);
+
   /** Open a file by path through the registry with cursor refresh. */
   const openFile = useCallback(
     async (path: string, scope?: RootScope) => {
@@ -783,11 +795,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
       try {
         const open = await (isMarkdownPath(path) ? workspaceGateway!.openMarkdown(path, scope) : workspaceGateway!.openTextFile(path, scope));
         if (scope && !roots.current.some((root) => sameRoot(root.scope, scope))) return;
-        const doc = docFromOpen(open);
-        if (registry) registry.noteSnapshot(open.snapshot);
-        setDocs((prev) => ({ ...prev, [doc.documentId]: doc }));
-        setTabs((prev) => (prev.includes(doc.documentId) ? prev : [...prev, doc.documentId]));
-        setActiveId(doc.documentId);
+        const doc = showOpened(open);
         setExternalByDoc((prev) => {
           if (!(doc.documentId in prev)) return prev;
           const next = { ...prev };
@@ -809,6 +817,7 @@ export function useDocumentSession(args: DocumentSessionArgs): DocumentSession {
 
   return {
     registry,
+    showOpened,
     docs,
     setDocs,
     docsRef,

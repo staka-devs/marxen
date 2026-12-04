@@ -35,7 +35,6 @@ import {
   toAiProposal,
   type ImportOutcome,
 } from "../../../application/isolation/staging-service";
-import { docFromOpen } from "../../../application/document/document-helpers";
 import type { IsolationGateway } from "../../../application/ports";
 import type { DocumentSession } from "./useDocumentSession";
 import { singleEditFromDiff } from "../../editor/CodeMirrorEditor";
@@ -161,8 +160,6 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
     selections,
     mergeSnapshot,
     refreshModeCursor,
-    setDocs,
-    setTabs,
   } = session;
 
   const [aiDismissed, setAiDismissed] = useState(false);
@@ -498,14 +495,11 @@ export function useAiStaging(args: AiStagingArgs): AiStaging {
     let registered = 0;
     for (const item of imports) {
       if (!item.ok || !item.snapshot) continue;
-      if (registry) registry.noteSnapshot(item.snapshot);
-      const doc = docFromOpen({ path: item.rel, snapshot: item.snapshot });
-      setDocs((prev) => ({ ...prev, [doc.documentId]: doc }));
-      setTabs((prev) => (prev.includes(doc.documentId) ? prev : [...prev, doc.documentId]));
+      session.showOpened({ path: item.rel, snapshot: item.snapshot }, false);
       registered += 1;
     }
     if (registered > 0) onWorkspaceChanged?.();
-  }, [registry, setDocs, setTabs, onWorkspaceChanged]);
+  }, [session.showOpened, onWorkspaceChanged]);
 
   /**
    * Apply and save the staged copy in one natural action, then resync views.

@@ -45,7 +45,6 @@
     "src/presentation/shell/WorkspaceShell.tsx <-> src/presentation/shell/hooks/useVimEditing.ts",
     "src/presentation/shell/WorkspaceShell.tsx <-> src/presentation/workspace/SearchPanel.tsx",
     "src/presentation/shell/hooks/useAiStaging.ts <-> src/presentation/shell/hooks/useDocumentSession.ts",
-    "src/presentation/shell/hooks/useAiStaging.ts <-> src/presentation/shell/hooks/useWorkspace.ts",
     "src/presentation/shell/hooks/useDocumentSession.ts <-> src/presentation/shell/hooks/useWorkspace.ts",
     "src/presentation/shell/hooks/useImageAttachments.ts <-> src/presentation/shell/hooks/useVimEditing.ts",
     "src/presentation/shell/hooks/useWorkspace.ts <-> src/presentation/vim-settings/useVimSettings.ts",
