@@ -163,3 +163,13 @@ it("keeps blank lines at the normal line height so line numbers line up", () => 
   const view = editorView();
   expect(view.contentDOM.querySelector(".marxen-live-gap")).toBeNull();
 });
+
+it("keeps rendered lines outside a canonical update instead of rebuilding the document", () => {
+  const before = "# 見出し\n\n---\n\n本文";
+  const { rerender } = render(<CodeMirrorEditor value={before} ariaLabel="検証" livePreview initialSelection={{ anchor: before.length, head: before.length }} />);
+  const view = editorView();
+  const heading = view.contentDOM.querySelector(".cm-line");
+  rerender(<CodeMirrorEditor value={`${before}を足す`} ariaLabel="検証" livePreview initialSelection={{ anchor: before.length, head: before.length }} />);
+  expect(view.state.doc.toString()).toBe(`${before}を足す`);
+  expect(view.contentDOM.querySelector(".cm-line")).toBe(heading);
+});

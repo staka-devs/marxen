@@ -97,6 +97,16 @@ interface Props {
   searchRanges?: ReadonlyArray<{ from: number; to: number }>;
 }
 
+/**
+ * Change only the span that differs, so widgets and measured line heights
+ * outside it survive; replacing the whole document rebuilds every block widget
+ * and makes the viewport jump.
+ */
+function changedSpan(before: string, after: string) {
+  const edit = singleEditFromDiff(before, after)?.[0];
+  return edit ? { from: edit.range.start, to: edit.range.end, insert: edit.text } : [];
+}
+
 /** Common prefix/suffix diff as a single wire range edit. */
 export function singleEditFromDiff(before: string, after: string): TextEdit[] | null {
   if (before === after) return null;
@@ -272,7 +282,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
             if (update.docChanged && !allowTextInputRef.current && update.transactions.some((tr) => tr.isUserEvent("input.type"))) {
               const committed = singleEditFromDiff(update.startState.doc.toString(), update.state.doc.toString())?.[0]?.text;
               syncing.current = true;
-              try { update.view.dispatch({ changes: { from: 0, to: update.state.doc.length, insert: update.startState.doc.toString() }, selection: update.startState.selection }); }
+              try { update.view.dispatch({ changes: changedSpan(update.state.doc.toString(), update.startState.doc.toString()), selection: update.startState.selection }); }
               finally { syncing.current = false; }
               if (committed) callbacks.current.onRejectedText?.(committed);
               return;
@@ -363,7 +373,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
         syncing.current = true;
         const prior = preCompositionSelection.current;
         const selection = prior ? { anchor: Math.min(prior.anchor, valueRef.current.length), head: Math.min(prior.head, valueRef.current.length) } : undefined;
-        try { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: valueRef.current }, selection }); }
+        try { view.dispatch({ changes: changedSpan(view.state.doc.toString(), valueRef.current), selection }); }
         finally { syncing.current = false; }
         return;
       }
@@ -416,7 +426,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
     try {
       const sel = view.state.selection.main;
       view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
+        changes: changedSpan(current, value),
         selection: {
           anchor: Math.min(sel.anchor, value.length),
           head: Math.min(sel.head, value.length),
