@@ -58,3 +58,18 @@ export function rootFileLabel(root: string, path: string): string {
   const base = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
   return `${base}/${path}`;
 }
+
+/**
+ * Find the open root holding an absolute path (as quickfix reports it) and the
+ * path inside that root; null outside every root or for the root itself.
+ */
+export function rootRelativePath<T extends { root: string }>(roots: readonly T[], path: string): { owner: T; relative: string } | null {
+  const normalized = path.replace(/\\/g, "/");
+  for (const owner of roots) {
+    const root = owner.root.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (normalized !== root && !normalized.startsWith(`${root}/`)) continue;
+    const relative = normalized.slice(root.length).replace(/^\/+/, "");
+    return relative ? { owner, relative } : null;
+  }
+  return null;
+}

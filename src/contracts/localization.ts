@@ -9,7 +9,7 @@ type Slots<Text extends string> = Text extends `${string}{{${infer Slot}}}${infe
 /** Keys usable as static labels without interpolation parameters. */
 export type LabelKey = { [Key in MessageKey]: [Slots<typeof japaneseMessages[Key]>] extends [never] ? Key : never }[MessageKey];
 /** Values accepted by a message's exact interpolation contract. */
-export type MessageParameters<Key extends MessageKey> = Record<Slots<typeof japaneseMessages[Key]>, string | number>;
+type MessageParameters<Key extends MessageKey> = Record<Slots<typeof japaneseMessages[Key]>, string | number>;
 /** Require a parameters object only for messages that contain interpolation slots. */
 export type MessageArguments<Key extends MessageKey> = [Slots<typeof japaneseMessages[Key]>] extends [never] ? [] : [parameters: MessageParameters<Key>];
 /** Translate a catalog key with every required interpolation parameter. */
