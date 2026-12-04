@@ -361,6 +361,28 @@ describe("execution-mode character routing", () => {
     await expect(client.routeCharKey("doc_1", " ", { start: 0, end: 0 })).resolves.toMatchObject({ action: "vim", waiting: true });
   });
 
+  it("forgets a prefix Neovim already inserted on timeout and holds the next one", async () => {
+    const client = new RegistryClient(workspaceApi);
+    client.noteSnapshot(snapshot("doc_1", 0, "a"));
+    let revision = 0;
+    let waiting = false;
+    mockedInvoke.mockImplementation(async (command, args) => {
+      if (command === "fetch_mode") return { documentId: "doc_1", revision, mode: "insert", waiting };
+      if (command === "has_nvim_mapping") return (args as { lhs: string }).lhs === " ";
+      if (command === "nvim_input") { waiting = true; return snapshot("doc_1", revision, "a"); }
+      throw new Error(`unexpected ${command}`);
+    });
+    await expect(client.routeCharKey("doc_1", " ", { start: 1, end: 1 }, undefined, "a")).resolves.toMatchObject({ waiting: true });
+    // timeoutlen passes: Neovim inserts the held space itself.
+    waiting = false;
+    revision = 1;
+    mockedInvoke.mockClear();
+    await expect(client.routeCharKey("doc_1", " ", { start: 2, end: 2 }, undefined, "a ")).resolves.toMatchObject({ action: "vim", waiting: true });
+    expect(mockedInvoke).toHaveBeenCalledWith("has_nvim_mapping", expect.objectContaining({ lhs: " " }));
+    expect(mockedInvoke).toHaveBeenCalledWith("nvim_input", { documentId: "doc_1", baseRevision: 1, keys: " " });
+    await expect(client.fetchMode("doc_1")).resolves.toMatchObject({ waiting: true });
+  });
+
   it("keeps the queue-owned pending prefix so multi-key mappings keep priority", async () => {
     const client = new RegistryClient(workspaceApi);
     let revision = 0;

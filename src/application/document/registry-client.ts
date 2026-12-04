@@ -437,15 +437,18 @@ export class RegistryClient {
     beforeText?: string,
   ): Promise<{ action: "vim"; snapshot: DocumentSnapshot; copyReady?: boolean; waiting?: boolean } | { action: "gui"; snapshot: DocumentSnapshot }> {
     return this.enqueue(documentId, async () => {
-      const pending = this.pendingPrefix.get(documentId) ?? "";
-      if (beforeText !== undefined && this.source.get(documentId) !== beforeText && pending === "") await this.resync(documentId);
+      const held = this.pendingPrefix.get(documentId) ?? "";
+      if (beforeText !== undefined && this.source.get(documentId) !== beforeText && held === "") await this.resync(documentId);
       // A mode revision is never proof of known source text: on mismatch the
       // buffer moved out of band (external/native/AI edit), so refresh and
       // reject instead of mutating offsets that may point elsewhere.
       const known = this.rev.get(documentId) ?? 0;
       const update = await this.readMode(documentId);
-      if (update.revision !== known) await this.resync(documentId);
-      const revision = this.rev.get(documentId) ?? 0;
+      if (update.revision !== known && held === "") await this.resync(documentId);
+      // After `timeoutlen` Neovim inserts the held keys itself; the cached prefix is then stale.
+      const pending = update.waiting === false ? "" : held;
+      // Held keys may have just been inserted by Neovim's timeout: the next key types at its cursor.
+      const revision = held === "" ? known : update.revision;
       if (update.mode !== "insert" && update.mode !== "replace") {
         this.pendingPrefix.set(documentId, "");
         try {
@@ -463,13 +466,15 @@ export class RegistryClient {
       }
       const mapped = await this.transport.hasMapping(documentId, "i", pending + key, this.location(documentId));
       try {
-        if (mapped || pending !== "") {
+        if (mapped || held !== "") {
           // A mapping prefix is native input already buffered by Neovim.
           // Its next key must also stay native, including an unmatched key
-          // that releases the prefix as literal text; no GUI range is used.
-          this.pendingPrefix.set(documentId, mapped ? (pending + key).slice(-16) : "");
+          // that releases the prefix as literal text or starts a new prefix;
+          // Neovim's own wait state, not this guess, decides what stays held.
           const snapshot = this.bump(await this.transport.input(this.request(documentId, revision), key));
-          return { action: "vim" as const, snapshot, waiting: mapped && (await this.readMode(documentId)).waiting === true };
+          const waiting = (await this.readMode(documentId)).waiting;
+          this.pendingPrefix.set(documentId, (waiting ?? mapped) ? (pending + key).slice(-16) : "");
+          return { action: "vim" as const, snapshot, waiting: waiting === true };
         }
         this.pendingPrefix.set(documentId, "");
         return {
@@ -675,7 +680,7 @@ export class RegistryClient {
     return this.readMode(documentId).then((update) => {
       const commands = this.pendingCommands.get(documentId);
       this.pendingCommands.delete(documentId);
-      return { mode: update.mode, revision: update.revision, commandLine: update.commandLine, completion: update.completion, quickfix: update.quickfix, exReport: update.exReport, searchCount: update.searchCount, message: update.message, commands };
+      return { mode: update.mode, revision: update.revision, waiting: update.waiting, commandLine: update.commandLine, completion: update.completion, quickfix: update.quickfix, exReport: update.exReport, searchCount: update.searchCount, message: update.message, commands };
     });
   }
 
