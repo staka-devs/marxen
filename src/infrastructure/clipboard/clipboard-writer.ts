@@ -14,6 +14,7 @@ import remarkMath from "remark-math";
 import { visit } from "unist-util-visit";
 import type { YankCopy } from "../../contracts/contracts";
 import { renderMarkdownDocument } from "../../domain/render/pipeline";
+import { shikiHighlighter } from "../render/shiki-highlighter";
 import { decodeImageSrc, isRelativeImageSrc } from "../../domain/image-sources";
 import { markdownToPlainText, bytesToDataUrl, utf8Bytes, type ClipboardPayload } from "../../domain/clipboard-text";
 import { validateMathContent } from "../../domain/render/validate";
@@ -33,7 +34,7 @@ export async function prepareClipboard(copy: YankCopy, resolveImage?: (path: str
   if (copy.format === "markdown") return { text: copy.text, html: null, rtf: null };
   const plain = markdownToPlainText(copy.text);
   if (copy.format === "text") return { text: plain, html: null, rtf: null };
-  const rendered = await renderMarkdownDocument(copy.text, t);
+  const rendered = await renderMarkdownDocument(copy.text, t, shikiHighlighter);
   const template = document.createElement("template");
   template.innerHTML = rendered.html;
   const mathSources: string[] = [];

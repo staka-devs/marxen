@@ -33,6 +33,7 @@ import {
   createConversation,
   createStreamingAssistant,
   createUserMessage,
+  type Stamp,
   dropTrailingFailedExchange,
   failAssistant,
   finalizeAssistant,
@@ -124,6 +125,15 @@ interface AiPanelProps {
   historyStore?: ChatHistoryStore;
   /** Pending-change review shown directly above the composer, as agent chats do. */
   review?: ReactNode;
+}
+
+let chatSequence = 0;
+
+/** Unique id and current time for a new chat or message; time plus sequence never collides between chats. */
+function newStamp(prefix: "conv" | "msg"): Stamp {
+  const at = Date.now();
+  chatSequence += 1;
+  return { id: `${prefix}_${at}_${chatSequence}`, at };
 }
 
 const MODE_ORDER: PromptMode[] = ["ask", "generate", "rewrite", "workspace"];
@@ -245,7 +255,7 @@ export default function AiPanel({
   // In-memory conversation list: 新規 preserves prior conversations in the
   // selector instead of destroying them. Nothing persists to storage.
   // A fresh conversation stays first (and active); stored ones follow in the history list.
-  const [conversations, setConversations] = useState<ChatConversation[]>(() => [createConversation(providerKey), ...(historyStore?.load() ?? [])]);
+  const [conversations, setConversations] = useState<ChatConversation[]>(() => [createConversation(newStamp("conv"), providerKey), ...(historyStore?.load() ?? [])]);
   useEffect(() => {
     // Saving per streamed chunk would rewrite storage constantly; save once turns settle.
     if (historyStore && !conversations.some((item) => isBusy(item.messages))) historyStore.save(conversations);
@@ -296,7 +306,7 @@ export default function AiPanel({
     if (conversation && conversation.messages.length === 0) {
       applyToConversation(conversation.id, (previous) => ({ ...previous, providerKey: nextKey }));
     } else {
-      const next = createConversation(nextKey);
+      const next = createConversation(newStamp("conv"), nextKey);
       setConversations((previous) => [...previous, next]);
       setActiveId(next.id);
     }
@@ -517,8 +527,8 @@ export default function AiPanel({
     const capturedProvider = provider;
     const targetConversationId = conversationId;
     if (rootScope) applyToConversation(targetConversationId, (previous) => ({ ...previous, rootScope }));
-    const userMessage = createUserMessage(trimmed, capturedMode, capturedContexts);
-    const assistant = { ...createStreamingAssistant(), mode: capturedMode };
+    const userMessage = createUserMessage(newStamp("msg").id, trimmed, capturedMode, capturedContexts);
+    const assistant = { ...createStreamingAssistant(newStamp("msg").id), mode: capturedMode };
     setStreamError(null);
     setResolving(true);
     setBusy(true);
@@ -644,7 +654,7 @@ export default function AiPanel({
   /** Delete one conversation; deleting the open one starts a fresh chat. */ function handleDeleteConversation(id: string) {
     if (id === conversationId) {
       fenceRun();
-      const next = createConversation(providerKey);
+      const next = createConversation(newStamp("conv"), providerKey);
       setConversations((previous) => [next, ...previous.filter((item) => item.id !== id)]);
       setActiveId(next.id);
       setStreamError(null);
@@ -655,7 +665,7 @@ export default function AiPanel({
 
   /** Delete every stored conversation and start a fresh chat. */ function handleDeleteAllConversations() {
     fenceRun();
-    const next = createConversation(providerKey);
+    const next = createConversation(newStamp("conv"), providerKey);
     setConversations([next]);
     setActiveId(next.id);
     setStreamError(null);
@@ -663,7 +673,7 @@ export default function AiPanel({
 
   /** Start a new conversation fencing the old run. */ function handleNewConversation() {
     fenceRun();
-    const next = createConversation(providerKey);
+    const next = createConversation(newStamp("conv"), providerKey);
     setConversations((prev) => [...prev, next]);
     setActiveId(next.id);
     setStreamError(null);

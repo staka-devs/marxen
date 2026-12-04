@@ -31,9 +31,12 @@ import { hydrateDatabases, type DatabaseViewer } from "../database/hydrate-datab
 import { blockHandles } from "./blockMenu";
 import type { ImageResolver } from "../../domain/image-sources";
 import type { TextEdit } from "../../contracts/contracts";
+import type { CodeHighlighter } from "../../domain/render/types";
 
 export interface LivePreviewCallbacks {
   translator?: Translator;
+  /** Code highlighter from the composition root; absent keeps code plain. */
+  highlighter?: CodeHighlighter;
   language?: import("../../contracts/language").Language;
   /** Forward widget commits as wire range edits. */
   onGuiEdits?: (edits: TextEdit[]) => void;
@@ -62,12 +65,12 @@ const MAX_CACHE_ENTRIES = 300;
   }
 }
 
-/** Render one block to HTML with cache and inflight dedup, never throwing. */ function renderBlockHtml(key: string, blockText: string, defs: string, t: Translator = japaneseTranslator): Promise<string> {
+/** Render one block to HTML with cache and inflight dedup, never throwing. */ function renderBlockHtml(key: string, blockText: string, defs: string, t: Translator = japaneseTranslator, highlighter?: CodeHighlighter): Promise<string> {
   const hit = htmlCache.get(key);
   if (hit !== undefined) return Promise.resolve(hit);
   const running = inflight.get(key);
   if (running) return running;
-  const task = renderMarkdownDocument(blockText + (defs === "" ? "" : `\n\n${defs}`), t)
+  const task = renderMarkdownDocument(blockText + (defs === "" ? "" : `\n\n${defs}`), t, highlighter)
     .then((result) => {
       rememberHtml(key, result.html);
       return result.html;
@@ -219,7 +222,7 @@ class LiveBlockWidget extends WidgetType {
   }
 
   /** Fill asynchronously with stale guards for replaced views. */ private async fillAsync(host: HTMLElement, view: EditorView): Promise<void> {
-    const html = await renderBlockHtml(this.key, this.blockText, this.defs, this.getCallbacks().translator ?? japaneseTranslator);
+    const html = await renderBlockHtml(this.key, this.blockText, this.defs, this.getCallbacks().translator ?? japaneseTranslator, this.getCallbacks().highlighter);
     // Stale guard: the widget may have been replaced or the view destroyed
     // while rendering. The key pins exact block text, so a connected node
     // with this key is always current.

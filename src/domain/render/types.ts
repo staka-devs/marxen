@@ -12,6 +12,12 @@ type RenderDiagnosticCode =
   | "stl-invalid"
   | "database-invalid";
 
+/** Code highlighting the render pipeline needs; the composition root supplies the engine. */
+export interface CodeHighlighter {
+  /** Highlight `code` as `lang` into trusted `<pre>` HTML, or null to keep plain code. */
+  highlight(code: string, lang: string): Promise<string | null>;
+}
+
 export interface RenderDiagnostic {
   code: RenderDiagnosticCode;
   /** Japanese message shown next to the raw block. */

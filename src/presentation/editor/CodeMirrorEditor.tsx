@@ -17,6 +17,7 @@ import type { ImageResolver } from "../../domain/image-sources";
 import type { DatabaseViewer } from "../database/hydrate-databases";
 import { DEFAULT_EDITOR_PREFERENCES, type EditorPreferences } from "../../domain/editor-preferences";
 import { useI18n } from "../i18n/I18nProvider";
+import { useCodeHighlighter } from "../preview/CodeHighlightProvider";
 import type { EditorMenuPoint } from "./EditorMenu";
 
 export interface EditorSelection {
@@ -161,6 +162,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
   languageRef.current = language;
   const translatorRef = useRef(t);
   translatorRef.current = t;
+  const highlighter = useCodeHighlighter();
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editableRef = useRef(new Compartment());
@@ -201,6 +203,7 @@ const NO_RANGES: ReadonlyArray<{ from: number; to: number }> = [];
       resolveImage: resolveImageRef.current,
       database: databaseRef.current,
       translator: translatorRef.current,
+      highlighter,
       language: languageRef.current,
       /** Move the editor cursor into a source span and focus it. */
       focusSource: (from, to) => {

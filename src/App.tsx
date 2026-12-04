@@ -3,6 +3,7 @@ import { WorkspaceShell } from "./presentation/shell/WorkspaceShell";
 import { createComposition } from "./composition";
 import { createLanguageService } from "./application/language/language-service";
 import { I18nProvider } from "./presentation/i18n/I18nProvider";
+import { CodeHighlightProvider } from "./presentation/preview/CodeHighlightProvider";
 import type { LanguagePreference } from "./contracts/language";
 
 /**
@@ -20,6 +21,7 @@ export default function App() {
   const chooseLanguage = (preference: LanguagePreference) => setLanguageState({ preference, language: languageService.select(preference, composition.systemLocaleSource.read()) });
   return (
     <I18nProvider language={languageState.language} createTranslator={composition.createTranslator}>
+    <CodeHighlightProvider highlighter={composition.codeHighlighter}>
       <div lang={languageState.language} className="min-h-screen bg-background text-foreground">
         <h1 className="sr-only">Marxen</h1>
         <WorkspaceShell
@@ -50,6 +52,7 @@ export default function App() {
         onLanguagePreference={chooseLanguage}
       />
       </div>
+    </CodeHighlightProvider>
     </I18nProvider>
   );
 }

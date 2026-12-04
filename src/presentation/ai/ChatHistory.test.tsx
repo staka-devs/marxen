@@ -3,12 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createConversation, createUserMessage, conversationTitle } from "../../domain/conversation/ai-conversation";
 import { ChatHistory } from "./ChatHistory";
 
+let sequence = 0;
+/** Unique id for a test conversation or message. */
+const nextId = () => `id_${++sequence}`;
+/** Unique stamp for a test conversation. */
+const stamp = () => ({ id: nextId(), at: sequence });
+
 afterEach(cleanup);
 describe("ChatHistory", () => {
   it("shows meaningful titles, hides abandoned empty chats, and opens the selected session", () => {
-    const first = createConversation(); first.messages = [createUserMessage("Markdown の表を整えたい", "ask", [])];
-    const active = createConversation();
-    const abandoned = createConversation();
+    const first = createConversation(stamp()); first.messages = [createUserMessage(nextId(), "Markdown の表を整えたい", "ask", [])];
+    const active = createConversation(stamp());
+    const abandoned = createConversation(stamp());
     const onSelect = vi.fn();
     const { container } = render(<ChatHistory conversations={[first, active, abandoned]} activeId={active.id} onSelect={onSelect} />);
     expect(screen.getByRole("searchbox")).toHaveFocus();
@@ -22,10 +28,10 @@ describe("ChatHistory", () => {
     expect(screen.getByRole("status")).toHaveTextContent("一致するチャットがありません。");
   });
   it("normalizes title whitespace and truncates without breaking emoji", () => {
-    const chat = createConversation();
-    chat.messages = [createUserMessage("  表\n  を直す  ", "ask", [])];
+    const chat = createConversation(stamp());
+    chat.messages = [createUserMessage(nextId(), "  表\n  を直す  ", "ask", [])];
     expect(conversationTitle(chat)).toBe("表 を直す");
-    chat.messages = [createUserMessage("🦊".repeat(50), "ask", [])];
+    chat.messages = [createUserMessage(nextId(), "🦊".repeat(50), "ask", [])];
     expect(conversationTitle(chat)).toBe("🦊".repeat(48) + "…");
   });
 });

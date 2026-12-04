@@ -103,18 +103,17 @@ export interface ChatConversation {
   updatedAt: number;
 }
 
-let conversationSeq = 0;
-let messageSeq = 0;
+/** Identity and creation time the caller assigns; conversation rules never read the clock. */
+export interface Stamp {
+  /** Unique conversation identifier. */
+  id: string;
+  /** Creation time in milliseconds since the epoch. */
+  at: number;
+}
 
-/**
- * Create an empty conversation bound to a provider key for history scoping.
- *
- * IDs combine timestamp and sequence so concurrent chats never collide.
- */
-export function createConversation(providerKey?: string): ChatConversation {
-  conversationSeq += 1;
-  const now = Date.now();
-  return { id: `conv_${now}_${conversationSeq}`, messages: [], providerKey, createdAt: now, updatedAt: now };
+/** Create an empty conversation bound to a provider key for history scoping. */
+export function createConversation(stamp: Stamp, providerKey?: string): ChatConversation {
+  return { id: stamp.id, messages: [], providerKey, createdAt: stamp.at, updatedAt: stamp.at };
 }
 
 /** Identify a conversation by its first request without exposing internal identifiers. */
@@ -130,10 +129,9 @@ export function conversationTitle(conversation: ChatConversation, t: Translator 
  *
  * Contexts are cloned so later selection moves cannot mutate the sent scope.
  */
-export function createUserMessage(prompt: string, mode: PromptMode, contexts: PromptContext[]): ChatMessage {
-  messageSeq += 1;
+export function createUserMessage(id: string, prompt: string, mode: PromptMode, contexts: PromptContext[]): ChatMessage {
   return {
-    id: `msg_${Date.now()}_${messageSeq}`,
+    id,
     role: "user",
     text: prompt,
     state: "done",
@@ -147,9 +145,8 @@ export function createUserMessage(prompt: string, mode: PromptMode, contexts: Pr
  *
  * Chunks append via `appendStreamingText` until finalize/fail/cancel settles it.
  */
-export function createStreamingAssistant(): ChatMessage {
-  messageSeq += 1;
-  return { id: `msg_${Date.now()}_${messageSeq}`, role: "assistant", text: "", state: "streaming", tools: [], plan: [], permissions: [], segments: [] };
+export function createStreamingAssistant(id: string): ChatMessage {
+  return { id, role: "assistant", text: "", state: "streaming", tools: [], plan: [], permissions: [], segments: [] };
 }
 
 /**

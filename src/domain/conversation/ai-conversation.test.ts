@@ -21,6 +21,12 @@ import {
 } from "./ai-conversation";
 import type { PromptContext } from "../../contracts/ai-contracts";
 
+let sequence = 0;
+/** Unique id for a test conversation or message. */
+const nextId = () => `id_${++sequence}`;
+/** Unique stamp for a test conversation. */
+const stamp = () => ({ id: nextId(), at: sequence });
+
 /** Build a fixed prompt context fixture for conversation assertions. */
 function context(): PromptContext {
   return { documentId: "doc_01", revision: 7, ranges: [{ start: 1, end: 3 }], text: "a😀日本語" };
@@ -28,31 +34,31 @@ function context(): PromptContext {
 
 describe("ai conversation", () => {
   it("creates isolated conversations with unique ids", () => {
-    const first = createConversation();
-    const second = createConversation();
+    const first = createConversation(stamp());
+    const second = createConversation(stamp());
     expect(first.id).not.toBe(second.id);
     expect(first.messages).toEqual([]);
   });
 
   it("carries only completed turns as bounded history", () => {
-    const user = createUserMessage("1件目", "ask", [context()]);
-    const assistant = { ...createStreamingAssistant(), text: "1件目の回答", state: "done" as const };
-    const streaming = createStreamingAssistant();
+    const user = createUserMessage(nextId(), "1件目", "ask", [context()]);
+    const assistant = { ...createStreamingAssistant(nextId()), text: "1件目の回答", state: "done" as const };
+    const streaming = createStreamingAssistant(nextId());
     expect(toHistoryPayload([user, assistant, streaming])).toEqual([
       { role: "user", text: "1件目" },
       { role: "assistant", text: "1件目の回答" },
     ]);
     const many = Array.from({ length: 40 }, (_, index) => [
-      createUserMessage(`q${index}`, "ask", []),
-      { ...createStreamingAssistant(), text: `a${index}`, state: "done" as const },
+      createUserMessage(nextId(), `q${index}`, "ask", []),
+      { ...createStreamingAssistant(nextId()), text: `a${index}`, state: "done" as const },
     ]).flat();
     expect(toHistoryPayload(many)).toHaveLength(32);
     expect(toHistoryPayload(many)[0]).toEqual({ role: "user", text: "q24" });
   });
 
   it("drops cancelled exchanges so the next request stays clean", () => {
-    const user = createUserMessage("質問", "ask", [context()]);
-    const assistant = createStreamingAssistant();
+    const user = createUserMessage(nextId(), "質問", "ask", [context()]);
+    const assistant = createStreamingAssistant(nextId());
     let messages = [user, assistant];
     messages = appendStreamingText(messages, assistant.id, "途中");
     expect(isBusy(messages)).toBe(true);
@@ -67,8 +73,8 @@ describe("ai conversation", () => {
   });
 
   it("finalizes streaming text into a done proposal", () => {
-    const user = createUserMessage("書いて", "rewrite", [context()]);
-    const assistant = createStreamingAssistant();
+    const user = createUserMessage(nextId(), "書いて", "rewrite", [context()]);
+    const assistant = createStreamingAssistant(nextId());
     let messages = [user, assistant];
     messages = appendStreamingText(messages, assistant.id, "こんにちは");
     messages = finalizeAssistant(
@@ -82,8 +88,8 @@ describe("ai conversation", () => {
   });
 
   it("orders real tool lifecycle without fabricating timelines", () => {
-    const user = createUserMessage("直して", "workspace", [context()]);
-    const assistant = createStreamingAssistant();
+    const user = createUserMessage(nextId(), "直して", "workspace", [context()]);
+    const assistant = createStreamingAssistant(nextId());
     let messages = [user, assistant];
     messages = upsertToolCall(messages, assistant.id, {
       toolCallId: "call_1",
@@ -102,7 +108,7 @@ describe("ai conversation", () => {
   });
 
   it("replaces plans completely and surfaces permission by actual ids", () => {
-    const assistant = createStreamingAssistant();
+    const assistant = createStreamingAssistant(nextId());
     let messages = [assistant];
     messages = setChatPlan(messages, assistant.id, [
       { content: "Read", priority: "high", status: "pending" },
@@ -154,7 +160,7 @@ describe("ai conversation", () => {
   });
 
   it("settles unfinished tools once on cancellation", () => {
-    const assistant = createStreamingAssistant();
+    const assistant = createStreamingAssistant(nextId());
     let messages = [assistant];
     messages = upsertToolCall(messages, assistant.id, {
       toolCallId: "call_1",

@@ -27,6 +27,7 @@ import { aiUsageGateway, codexAccountUsageGateway, transcriptUsageGateway } from
 import { languagePreferenceStore } from "./infrastructure/storage/language-preference-store";
 import { createTranslator } from "./infrastructure/localization/i18next-translator";
 import { systemLocaleSource } from "./infrastructure/localization/browser-locale";
+import { shikiHighlighter } from "./infrastructure/render/shiki-highlighter";
 import type {
   DocumentGateway,
   DocumentTransport,
@@ -75,6 +76,7 @@ export function createComposition() {
     languagePreferenceStore,
     createTranslator,
     systemLocaleSource,
+    codeHighlighter: shikiHighlighter,
   };
 }
 

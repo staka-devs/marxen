@@ -26,13 +26,12 @@ import type { Root as MdastRoot } from "mdast";
 import type { VFile } from "vfile";
 import { escapeHtml } from "./html";
 import { alertKind, mdastText } from "./mdast";
-import { highlightCode } from "./shiki";
 import { rehypeBlankLines, remarkKeepWhitespace } from "./whitespace";
 import { normalizeMathDelimiters } from "./math-delimiters";
 import { CLOBBER_PREFIX, marxenSanitizeSchema } from "./sanitize-schema";
 import { parseDatabaseBlock } from "../database-block";
 import { listItems, maskFrontmatter, parseFrontmatter, propertyType, type Frontmatter, type FrontmatterProperty, type PropertyType } from "../frontmatter";
-import { isSpecialLanguage, type RenderDiagnostic, type RenderResult, type SourceBlock } from "./types";
+import { isSpecialLanguage, type CodeHighlighter, type RenderDiagnostic, type RenderResult, type SourceBlock } from "./types";
 import {
   validateGeoJson,
   validateMathContent,
@@ -367,7 +366,8 @@ function rehypeMarxenBlocks(t: Translator = japaneseTranslator) {
         continue;
       }
 
-      const highlighted = await highlightCode(normalized, target.lang);
+      const highlighter = (file.data as { highlighter?: CodeHighlighter }).highlighter;
+      const highlighted = highlighter ? await highlighter.highlight(normalized, target.lang) : null;
       if (highlighted) {
         const holder = element("div", { className: ["marxen-codeblock"], ...startProp, ...endProp }, [
           { type: "raw", value: highlighted } as RawNode as never,
@@ -484,12 +484,16 @@ function propertiesHtml(front: Frontmatter, endLine: number, t: Translator): str
   return `<section class="marxen-properties-panel" data-source-start-line="1" data-source-end-line="${endLine}"><div class="marxen-properties-title">${escapeHtml(t("プロパティ"))}</div><table class="marxen-properties"><tbody>${rows}</tbody></table>${empty}</section>`;
 }
 
-/** Render Markdown to sanitized local-only HTML with diagnostics and blocks. Never throws. */
-export async function renderMarkdownDocument(source: string, t: Translator = japaneseTranslator): Promise<RenderResult> {
+/**
+ * Render Markdown to sanitized local-only HTML with diagnostics and blocks. Never throws.
+ *
+ * Without `highlighter`, fenced code stays plain `<pre><code>`.
+ */
+export async function renderMarkdownDocument(source: string, t: Translator = japaneseTranslator, highlighter?: CodeHighlighter): Promise<RenderResult> {
   const blocks = parseMarkdownBlocks(source);
   try {
     const front = parseFrontmatter(source);
-    const file = await getProcessor(t).process(normalizeMathDelimiters(maskFrontmatter(source)));
+    const file = await getProcessor(t).process({ value: normalizeMathDelimiters(maskFrontmatter(source)), data: { highlighter } });
     const properties = front ? propertiesHtml(front, source.slice(0, front.end).split("\n").length - 1, t) : "";
     return { html: properties + String(file), diagnostics: readDiagnostics(file), blocks };
   } catch (cause) {

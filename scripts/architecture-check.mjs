@@ -10,6 +10,7 @@ import {
   isArrowFunction,
   isAsExpression,
   isCallExpression,
+  isClassDeclaration,
   isConstructorDeclaration,
   isExportAssignment,
   isExportDeclaration,
@@ -26,6 +27,7 @@ import {
   isNamedExports,
   isNamedImports,
   isNamespaceImport,
+  isNewExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -33,6 +35,7 @@ import {
   isPropertySignatureDeclaration,
   isSatisfiesExpression,
   isSetAccessorDeclaration,
+  isSourceFile,
   isStringLiteral,
   isTypeAliasDeclaration,
   isVariableDeclaration,
@@ -53,6 +56,10 @@ const ALLOWED = {
 };
 const EFFECT_PACKAGES = /^(?:react(?:-dom)?|@tauri-apps\/|@codemirror\/|leaflet$|three$|(?:node:)?(?:fs|child_process|net|http|https|os|readline|process|worker_threads)(?:$|\/))/;
 const RUST_EFFECTS = new Set(["tauri", "tauri_plugin_dialog", "reqwest", "keyring", "arboard", "clipboard_win", "windows_sys", "objc2_app_kit", "objc2_foundation"]);
+// Reads that make a result depend on when or how often it runs; pure layers take these values as arguments.
+const AMBIENT_READS = new Map([["Date", ["now"]], ["Math", ["random"]], ["performance", ["now"]], ["crypto", ["randomUUID", "getRandomValues"]]]);
+const RUST_CLOCKS = new Set(["SystemTime", "Instant", "Utc", "Local"]);
+const RUST_SHARED_STATE = /^(?:Atomic\w+|Mutex|RwLock|OnceLock|OnceCell|LazyLock|LazyCell|Cell|RefCell)$/;
 const DOM_GLOBALS = new Set(["window", "document", "navigator", "localStorage", "sessionStorage", "fetch", "WebSocket", "XMLHttpRequest", "EventSource", "Worker", "ClipboardItem", "FileReader", "MutationObserver", "ResizeObserver", "getComputedStyle", "Document", "HTMLElement", "Element", "Node", "Range", "Selection", "DOMParser", "XMLSerializer", "KeyboardEvent", "MouseEvent"]);
 
 /** Normalize paths so layer checks behave identically on Windows and POSIX hosts. */
@@ -188,6 +195,25 @@ function exportedNames(sourceFile) {
   return names;
 }
 
+/**
+ * Describe why one node breaks the purity of domain rules or contract types, or return null.
+ *
+ * Pure layers take time, randomness and shared state as arguments; contracts also hold no behavior.
+ * Shortcut: a module-level `const` holding a mutable Map is not caught; reviews cover it.
+ */
+function impurity(node, layer, sourceFile) {
+  /** Whether a statement sits directly in the module body. */
+  const topLevel = (statement) => statement.parent !== undefined && isSourceFile(statement.parent);
+  if (isVariableStatement(node) && topLevel(node) && /^(?:let|var)\b/.test(node.declarationList.getText(sourceFile))) return `${layer} keeps module-level mutable state; pass it in or hold it in an outer layer`;
+  if (isCallExpression(node) && isPropertyAccessExpression(node.expression) && isIdentifier(node.expression.expression)) {
+    const reads = AMBIENT_READS.get(node.expression.expression.text);
+    if (reads?.includes(node.expression.name.text)) return `${layer} reads ${node.expression.expression.text}.${node.expression.name.text}(); take the value as an argument`;
+  }
+  if (isNewExpression(node) && isIdentifier(node.expression) && node.expression.text === "Date" && !node.arguments?.length) return `${layer} reads the clock with new Date(); take the time as an argument`;
+  if (layer === "contracts" && topLevel(node) && (isFunctionDeclaration(node) || isClassDeclaration(node) || (isVariableStatement(node) && node.declarationList.declarations.some(declaration => functionInitializer(declaration.initializer))))) return "contracts holds shared types and data only; put behavior in domain";
+  return null;
+}
+
 /** Inspect one bound native source file while preserving docs, edges, and resolved global identity. */
 function inspectBoundSource(path, source, root, checker, sourceFile, project) {
   const issues = [];
@@ -196,9 +222,12 @@ function inspectBoundSource(path, source, root, checker, sourceFile, project) {
   let documented = 0;
   const layer = !isTest(path) ? layerOf(path) : null;
   const inner = layer === "domain" || layer === "application" || layer === "contracts";
+  const pure = layer === "domain" || layer === "contracts";
   /** Inspect one AST node while preserving declaration documentation and resolved global identity. */
   function visit(node) {
     const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    const impure = pure && !generated(source) ? impurity(node, layer, sourceFile) : null;
+    if (impure) issues.push({ path, line, rule: "purity", detail: impure });
     const name = operationName(node, sourceFile);
     if (name) {
       methods += 1;
@@ -453,6 +482,7 @@ export function inspectRust(path, source) {
       checkEdge(path, token.line, layer, LAYERS.includes(target[0]) ? target[0] : null, issues);
       if (!LAYERS.includes(target[0])) issues.push({ path, line: token.line, rule: "dependency", detail: `layer references unclassified/composition namespace ${parts.join("::")}` });
     }
+    if (["domain", "contracts"].includes(layer) && (parts[0] === "rand" || parts.some((part, at) => part === "now" && RUST_CLOCKS.has(parts[at - 1])))) issues.push({ path, line: token.line, rule: "purity", detail: `${layer} reads ${parts.join("::")}; take the value as an argument` });
     if (["domain", "application", "contracts"].includes(layer) && (RUST_EFFECTS.has(parts[0]) || (parts[0] === "std" && ["fs", "io", "net", "process", "env"].includes(parts[1])) || (parts[0] === "tokio" && ["fs", "net", "process"].includes(parts[1])))) issues.push({ path, line: token.line, rule: "effect", detail: `${layer} accesses platform module ${parts.join("::")}` });
   }
   for (let index = 0; index < tokens.length; index += 1) {
@@ -462,6 +492,11 @@ export function inspectRust(path, source) {
       methods += 1;
       if (rustDocumentation(tokens, index)) documented += 1;
       else issues.push({ path, line: token.line, rule: "documentation", detail: `Rustdoc required: ${tokens[index + 1].value}` });
+    }
+    if (token.value === "static" && ["domain", "contracts"].includes(layer) && !testTokens.has(index)) {
+      let cursor = index + 1;
+      while (tokens[cursor] && !["=", ";"].includes(tokens[cursor].value) && !RUST_SHARED_STATE.test(tokens[cursor].value)) cursor += 1;
+      if (tokens[index + 1]?.value === "mut" || RUST_SHARED_STATE.test(tokens[cursor]?.value ?? "")) issues.push({ path, line: token.line, rule: "purity", detail: `${layer} keeps process-wide mutable state in a static; hold it in an outer layer` });
     }
     if (token.value === "use" && !testTokens.has(index)) {
       for (const parts of rustUsePaths(tokens, index + 1)) dependency(parts, token);

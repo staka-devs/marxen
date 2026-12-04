@@ -10,6 +10,8 @@ import "../../../src/styles.css";
 import type { Language } from "../../../src/contracts/language";
 import { I18nProvider } from "../../../src/presentation/i18n/I18nProvider";
 import { createTranslator } from "../../../src/infrastructure/localization/i18next-translator";
+import { CodeHighlightProvider } from "../../../src/presentation/preview/CodeHighlightProvider";
+import { shikiHighlighter } from "../../../src/infrastructure/render/shiki-highlighter";
 
 export const SAMPLE = [
   "# ライブ見出し",
@@ -194,6 +196,7 @@ function Harness() {
 
   return (
     <I18nProvider language={language} createTranslator={createTranslator}>
+    <CodeHighlightProvider highlighter={shikiHighlighter}>
     <div style={{ padding: 16, maxWidth: 900 }}>
       <CodeMirrorEditor
         value={value}
@@ -214,6 +217,7 @@ function Harness() {
         onSelectionChange={setSelection}
       />
     </div>
+    </CodeHighlightProvider>
     </I18nProvider>
   );
 }
