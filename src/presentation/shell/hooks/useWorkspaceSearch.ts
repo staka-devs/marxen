@@ -214,3 +214,21 @@ export function useWorkspaceSearch({ desktop, root, roots, gateway, session, not
     replaceOne, replaceAllMatches, jumpToHit, invalidate, suspend, resume,
   };
 }
+
+/** Search hook as the find bar and the search panel read it. */
+type SearchHitSource = Pick<ReturnType<typeof useWorkspaceSearch>, "searching" | "replaceText" | "setReplaceText" | "jumpToHit" | "replaceOne" | "replaceAllMatches">;
+
+/** Hit list and replace actions shared by the find bar and the search panel. */
+export function searchResultProps(search: SearchHitSource) {
+  return {
+    searching: search.searching,
+    replaceText: search.replaceText,
+    onReplaceText: search.setReplaceText,
+    /** Open the hit's document at the match. */
+    onJump: (hit: SearchHitItem) => void search.jumpToHit(hit),
+    /** Replace this one match. */
+    onReplaceOne: (hit: SearchHitItem) => void search.replaceOne(hit),
+    /** Replace every listed match. */
+    onReplaceAll: () => void search.replaceAllMatches(),
+  };
+}

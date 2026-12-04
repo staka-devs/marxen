@@ -184,3 +184,6 @@ export function useWorkbenchCommands(args: Args) {
   void context;
   return { commands: DEFINITIONS.filter(([id]) => id !== "tree-open").map(([id]) => command(id)!), command, run, prepareEditor };
 }
+
+/** Return type of the workbench command hook for shell parts. */
+export type WorkbenchHandle = ReturnType<typeof useWorkbenchCommands>;
