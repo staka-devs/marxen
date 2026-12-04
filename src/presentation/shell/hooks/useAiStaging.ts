@@ -67,7 +67,7 @@ interface AiStagingArgs {
 }
 
 /** AI staging state and review operations. */
-interface AiStaging {
+export interface AiStaging {
   /** Whether the AI scope dismissal is active for the current document. */
   aiDismissed: boolean;
   /** Dismiss or restore the AI scope for the current document. */
