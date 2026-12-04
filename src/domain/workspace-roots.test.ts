@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageTabId, parseImageTabId, rootFileLabel, searchGroupKey } from "./workspace-roots";
+import { imageTabId, parseImageTabId, rootFileLabel, rootRelativePath, searchGroupKey } from "./workspace-roots";
 
 describe("workspace roots", () => {
   it("keys image tabs by root and path", () => {
@@ -21,4 +21,17 @@ describe("workspace roots", () => {
     expect(rootFileLabel("/tmp/alpha", "same.md")).toBe("alpha/same.md");
   });
 
+});
+
+describe("rootRelativePath", () => {
+  const roots = [{ root: "C:\\work\\notes\\" }, { root: "/home/me/docs" }];
+  it("splits an absolute path into its root and the path inside it", () => {
+    expect(rootRelativePath(roots, "C:\\work\\notes\\日記\\今日.md")).toEqual({ owner: roots[0], relative: "日記/今日.md" });
+    expect(rootRelativePath(roots, "/home/me/docs/a.md")).toEqual({ owner: roots[1], relative: "a.md" });
+  });
+  it("rejects paths outside every root, sibling prefixes and the root itself", () => {
+    expect(rootRelativePath(roots, "/home/me/docs2/a.md")).toBeNull();
+    expect(rootRelativePath(roots, "/home/me/docs")).toBeNull();
+    expect(rootRelativePath(roots, "/tmp/a.md")).toBeNull();
+  });
 });

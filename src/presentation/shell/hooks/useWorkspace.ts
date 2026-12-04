@@ -20,7 +20,6 @@ import type { ExplorerTarget } from "../../../contracts/workbench";
 import type { SearchHitItem } from "../../../domain/search-hit";
 import { docFromOpen, type OpenDoc } from "../../../application/document/document-helpers";
 import { workspaceErrorText } from "../../../domain/document-errors";
-import { applyGridUpdates, createGridState, type NvimGridState } from "../../../domain/coordinates/grid";
 import type {
   DialogGateway,
   WorkspaceMetadataStore,
@@ -31,6 +30,8 @@ import type {
 import type { DocumentSession } from "./useDocumentSession";
 import { useWorkspaceSearch } from "./useWorkspaceSearch";
 import { useNeovimConfig } from "./useNeovimConfig";
+import { useNeovimScreen } from "./useNeovimScreen";
+import type { NvimGridState } from "../../../domain/coordinates/grid";
 import { markdownPath } from "../../../domain/markdown-name";
 
 /** Captured rename source across documents, images, and folders with its tree context. */
@@ -262,10 +263,9 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
   const renameRequest = useRef<RenameRequest | null>(null);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const [recovery, setRecovery] = useState<RecoveryEntry[]>([]);
-  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
-  const [nvimGrid, setNvimGrid] = useState<NvimGridState | null>(null);
-  const [gridRev, setGridRev] = useState<number | null>(null);
   const config = useNeovimConfig({ session, notify, settingsOpen });
+  const screen = useNeovimScreen({ desktop, runtimeGateway, workspaceGateway, wsRoot, activeId, revision: active?.revision, showRaw, activeRef, routeVimKeys, notify });
+  const { refreshRuntime } = screen;
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [markdownPrompt, setMarkdownPrompt] = useState<{ path: string; withExtension: string } | null>(null);
   const [newFilePath, setNewFilePath] = useState("");
@@ -841,16 +841,6 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
 
   // -- events / recovery -----------------------------------------------------
 
-  // Native status must follow documents, not mount time: an empty workspace
-  // reads disconnected while an open document reads connected, and a process
-  // crash flips back through the event path below.
-  /** Refresh Neovim runtime status with error fallback. */
-  const refreshRuntime = useCallback(() => {
-    runtimeGateway!.readStatus()
-      .then(setRuntime)
-      .catch(() => setRuntime({ contractVersion: 1, connection: "error", detail: t("接続状態を取得できません。") }));
-  }, [runtimeGateway]);
-
   /** Handle pushed workspace events for external, snapshot, and errors. */
   const handleEvents = useCallback(
     (events: WorkspaceEvent[]) => {
@@ -891,73 +881,6 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
     };
   }, [desktop, wsRoot, handleEvents, eventSource, workspaceGateway]);
 
-  useEffect(() => {
-    let active = true;
-    runtimeGateway!.readStatus()
-      .then((status) => {
-        if (active) setRuntime(status);
-      })
-      .catch(() => {
-        if (active) setRuntime({ contractVersion: 1, connection: "error", detail: t("接続状態を取得できません。") });
-      });
-    return () => {
-      active = false;
-    };
-  }, [runtimeGateway]);
-
-  // Native status refreshes with documents and workspace root; the mount
-  // read above only seeds the first paint.
-  useEffect(() => {
-    if (desktop) refreshRuntime();
-  }, [desktop, activeId, active?.revision, wsRoot, refreshRuntime]);
-
-  // Native grid screen retains redraws/highlights without touching text.
-  // Each fetch batch applies incrementally; switching docs or closing the
-  // view resets so rows from another buffer never linger.
-  useEffect(() => {
-    if (!desktop || !activeId || !showRaw) {
-      setNvimGrid(null);
-      setGridRev(null);
-      return;
-    }
-    let cancelled = false;
-    setNvimGrid(createGridState());
-    workspaceGateway!
-      .fetchGrid(activeId, 80, 24)
-      .then((grid) => {
-        if (cancelled) return;
-        setNvimGrid((prev) => applyGridUpdates(prev ?? createGridState(), grid.updates));
-        setGridRev(grid.revision);
-      })
-      .catch((cause: unknown) => setNotice(localizedFailure(cause, workspaceErrorText)));
-    return () => {
-      cancelled = true;
-    };
-  }, [desktop, activeId, showRaw, active?.revision, workspaceGateway, notify]);
-
-  /** Forward raw grid keys through Vim routing. */
-  const handleRawGridKeys = useCallback(
-    (keys: string) => {
-      const id = activeRef.current;
-      if (id) void routeVimKeys(id, keys);
-    },
-    [routeVimKeys, activeRef],
-  );
-
-  /** Refetch the Neovim grid screen resetting rows. */
-  const handleRawGridRefresh = useCallback(() => {
-    const id = activeRef.current;
-    if (!id || !desktop) return;
-    setNvimGrid(createGridState());
-    workspaceGateway!
-      .fetchGrid(id, 80, 24)
-      .then((grid) => {
-        setNvimGrid((prev) => applyGridUpdates(prev ?? createGridState(), grid.updates));
-        setGridRev(grid.revision);
-      })
-      .catch((cause: unknown) => setNotice(localizedFailure(cause, workspaceErrorText)));
-  }, [desktop, workspaceGateway, activeRef, notify]);
-
   return {
     roots, entriesByRoot, missingRoots, removingRoot, addWorkspaceFolder, pickFolderAndAdd, beginRemoveRoot, resolveRemoveRoot,
     busy: busy || layoutLoading.current, generation: generation.current, refreshing, entryKind, createdTarget, targetFor, isTargetCurrent, canOperate, beginCreate, exportBundle, importBundle, beginRename, refreshEntries,
@@ -979,9 +902,7 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
     replaceText: search.replaceText,
     setReplaceText: search.setReplaceText,
     localHits: search.localHits,
-    runtime,
-    nvimGrid,
-    gridRev,
+    ...screen,
     ...config,
     newFileOpen,
     setNewFileOpen,
@@ -1003,9 +924,6 @@ export function useWorkspace(args: WorkspaceArgs): Workspace {
     jumpToHit: search.jumpToHit,
     replaceOne: search.replaceOne,
     replaceAllMatches: search.replaceAllMatches,
-    refreshRuntime,
-    handleRawGridKeys,
-    handleRawGridRefresh,
   };
 }
 
