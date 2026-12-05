@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n/I18nProvider";
+import { useCodeHighlighter } from "./CodeHighlightProvider";
 import { useEffect, useRef, useState } from "react";
 import { renderMarkdownDocument, type RenderResult } from "../../domain/render/pipeline";
 import { disposeMarkdownView, hydrateMarkdownView } from "./hydrate";
@@ -32,6 +33,7 @@ interface Props {
  */
 export function MarkdownPreview({ text, label, testId = "preview", resolveImage, database }: Props) {
   const { t, language } = useI18n();
+  const highlighter = useCodeHighlighter();
   const [result, setResult] = useState<RenderResult | null>(null);
   const hostRef = useRef<HTMLElement | null>(null);
   const latestPipeline = useRef<Promise<RenderResult> | null>(null);
@@ -41,7 +43,7 @@ export function MarkdownPreview({ text, label, testId = "preview", resolveImage,
     // The previous HTML stays until the new render lands (no flash, scroll kept).
     // Superseded renders are discarded: only the latest text wins, so a
     // slow pass can never overwrite newer HTML (stale-result guard).
-    const pipeline = renderMarkdownDocument(text, t);
+    const pipeline = renderMarkdownDocument(text, t, highlighter);
     pipeline
       .then((next) => {
         if (!cancelled && pipeline === latestPipeline.current) setResult(next);

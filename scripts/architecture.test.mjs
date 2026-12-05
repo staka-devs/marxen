@@ -161,6 +161,40 @@ test("inner TypeScript layers cannot import native filesystem or subprocess effe
   assert.deepEqual(inspectTypeScript("src/infrastructure/example.ts", source).issues, []);
 });
 
+test("domain rules cannot read the clock or randomness, or keep module-level mutable state", () => {
+  const source = [
+    "/** Clock. */ export function stamp() { return Date.now(); }",
+    "/** Today. */ export function today() { return new Date(); }",
+    "/** Dice. */ export function roll() { return Math.random(); }",
+    "let counter = 0;",
+    "/** Fixed date. */ export function epoch() { return new Date(0); }",
+    "export const LIMIT = 3;",
+  ].join("\n");
+  const purity = inspectTypeScript("src/domain/example.ts", source).issues.filter(issue => issue.rule === "purity");
+  assert.deepEqual(purity.map(issue => issue.line), [1, 2, 3, 4]);
+  assert.deepEqual(inspectTypeScript("src/application/example.ts", source).issues.filter(issue => issue.rule === "purity"), []);
+});
+
+test("contracts hold types and data but no behavior", () => {
+  const behavior = inspectTypeScript("src/contracts/example.ts", "/** Rule. */ export function decide() { return 1; }\n/** Arrow. */ export const pick = () => 2;\nexport class Holder {}");
+  assert.equal(behavior.issues.filter(issue => issue.rule === "purity").length, 3);
+  const data = inspectTypeScript("src/contracts/example.ts", 'export type Mode = "a" | "b";\nexport const MESSAGES = { hello: "こんにちは" };');
+  assert.deepEqual(data.issues, []);
+});
+
+test("Rust domain cannot read clocks or randomness, or keep shared statics", () => {
+  const source = [
+    "/// Clock.",
+    "fn stamp() -> u64 { std::time::SystemTime::now(); 0 }",
+    "static mut COUNTER: u64 = 0;",
+    "static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);",
+    "static NAME: &str = \"marxen\";",
+  ].join("\n");
+  const purity = inspectRust("src-tauri/src/domain/example.rs", source).issues.filter(issue => issue.rule === "purity");
+  assert.deepEqual(purity.map(issue => issue.line), [2, 3, 4]);
+  assert.deepEqual(inspectRust("src-tauri/src/application/example.rs", source).issues.filter(issue => issue.rule === "purity"), []);
+});
+
 test("Windows and POSIX paths identify the same five layers", () => {
   assert.equal(layerOf("src\\application\\document.ts"), "application");
   assert.equal(layerOf("src-tauri/src/infrastructure/storage.rs"), "infrastructure");

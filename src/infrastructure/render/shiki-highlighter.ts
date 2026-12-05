@@ -3,6 +3,7 @@
 // light/dark variables are emitted so `styles.css` can follow the app theme
 // via `[data-theme]`.
 
+import type { CodeHighlighter } from "../../domain/render/types";
 import { createHighlighterCore, type HighlighterCore, type LanguageInput } from "shiki/core";
 import { createOnigurumaEngine } from "shiki/engine/oniguruma";
 
@@ -108,7 +109,7 @@ function highlighter(): Promise<HighlighterCore> {
  * Highlight `code` as `lang`. Returns the Shiki `<pre>` HTML, or null when
  * the language is unknown or highlighting fails (caller shows plain text).
  */
-export async function highlightCode(code: string, lang: string): Promise<string | null> {
+async function highlightCode(code: string, lang: string): Promise<string | null> {
   const plain = ["text", "plaintext", "txt"].includes(lang.trim().toLowerCase());
   const id = plain ? "text" : shikiLanguage(lang);
   if (!id) return null;
@@ -120,3 +121,6 @@ export async function highlightCode(code: string, lang: string): Promise<string 
     return null;
   }
 }
+
+/** Bundled Shiki engine behind the render pipeline's highlighter interface. */
+export const shikiHighlighter: CodeHighlighter = { highlight: highlightCode };
